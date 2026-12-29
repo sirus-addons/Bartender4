@@ -36,6 +36,7 @@ function BagBarMod:OnEnable()
 			BagBarExpandToggle:SetParent(Bartender4.UIHider)
 			hooksecurefunc(BagsBar, "Layout", function()
 				if self:IsEnabled() then
+					if InCombatLockdown() then self.pendingLayout = true; return end
 					self.bar:UpdateButtonLayout()
 				end
 			end)
@@ -97,7 +98,7 @@ function BagBar:FeedButtons()
 		self.buttons = {}
 	end
 
-	if self.config.keyring then
+	if self.config.keyring and KeyRingButton then
 		if not keyRingParent then
 			keyRingParent, keyRingPoint, keyRingShown = KeyRingButton:GetParent(), {KeyRingButton:GetPoint(1)}, KeyRingButton:IsShown()
 		end
@@ -105,7 +106,11 @@ function BagBar:FeedButtons()
 		count = count + 1
 	end
 
-	if not self.config.onebag then
+	if self.config.onebag then
+		for i = 0, 3 do
+			_G["CharacterBag"..i.."Slot"]:SetParent(Bartender4.UIHider)
+		end
+	else
 		table_insert(self.buttons, CharacterBag3Slot)
 		table_insert(self.buttons, CharacterBag2Slot)
 		table_insert(self.buttons, CharacterBag1Slot)

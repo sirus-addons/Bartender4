@@ -46,6 +46,7 @@ function Bartender4.PetButton:Create(id, parent)
 	local button = setmetatable(CreateFrame("CheckButton", name, parent, "PetActionButtonTemplate"), PetButton_MT)
 	button.showgrid = 0
 	button.id = id
+	button.index = id
 	button.parent = parent
 
 	button:SetFrameStrata("MEDIUM")
@@ -64,7 +65,7 @@ function Bartender4.PetButton:Create(id, parent)
 	button.icon = _G[name .. "Icon"]
 	button.autocastable = _G[name .. "AutoCastable"]
 	button.autocast = _G[name .. "Shine"]
-	button.hotkey = _G[name .. "HotKey"]
+	button.hotkey = button.HotKey
 
 	button:SetNormalTexture("")
 	local oldNT = button:GetNormalTexture()
@@ -117,7 +118,7 @@ function PetButtonPrototype:Update()
 	end
 
 	if texture then
-		if GetPetActionsUsable() then
+		if GetPetActionSlotUsable(self.id) then
 			SetDesaturation(self.icon, nil)
 		else
 			SetDesaturation(self.icon, 1)
@@ -158,6 +159,7 @@ function PetButtonPrototype:UpdateHotkeys()
 end
 
 function PetButtonPrototype:ShowButton()
+	self.texturesHidden = nil
 	self.pushedTexture:SetTexture(self.textureCache.pushed)
 	self.highlightTexture:SetTexture(self.textureCache.highlight)
 	if LBF then
@@ -172,8 +174,11 @@ function PetButtonPrototype:ShowButton()
 end
 
 function PetButtonPrototype:HideButton()
-	self.textureCache.pushed = self.pushedTexture:GetTexture()
-	self.textureCache.highlight = self.highlightTexture:GetTexture()
+	if not self.texturesHidden then
+		self.textureCache.pushed = self.pushedTexture:GetTexture()
+		self.textureCache.highlight = self.highlightTexture:GetTexture()
+		self.texturesHidden = true
+	end
 
 	self.pushedTexture:SetTexture("")
 	self.highlightTexture:SetTexture("")

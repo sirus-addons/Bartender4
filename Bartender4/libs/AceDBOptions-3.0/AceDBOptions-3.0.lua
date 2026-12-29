@@ -2,7 +2,7 @@
 -- @class file
 -- @name AceDBOptions-3.0
 -- @release $Id$
-local ACEDBO_MAJOR, ACEDBO_MINOR = "AceDBOptions-3.0", 15
+local ACEDBO_MAJOR, ACEDBO_MINOR = "AceDBOptions-3.0", 1015
 local AceDBOptions = LibStub:NewLibrary(ACEDBO_MAJOR, ACEDBO_MINOR)
 
 if not AceDBOptions then return end -- No upgrade needed
@@ -34,7 +34,7 @@ local L = {
 	default = "Default",
 	delete = "Delete a Profile",
 	delete_confirm = "Are you sure you want to delete the selected profile?",
-	delete_desc = "Delete existing and unused profiles from the database to save space, and cleanup the SavedVariables file.",
+	delete_desc = "Permanently remove a saved profile. The active profile cannot be deleted.",
 	delete_sub = "Deletes a profile from the database.",
 	intro = "You can change the active database profile, so you can have different settings for every character.",
 	new = "New",
@@ -57,7 +57,7 @@ if LOCALE == "deDE" then
 	L["default"] = "Standard"
 	L["delete"] = "Profil löschen"
 	L["delete_confirm"] = "Willst du das ausgewählte Profil wirklich löschen?"
-	L["delete_desc"] = "Lösche vorhandene oder unbenutzte Profile aus der Datenbank, um Platz zu sparen und die SavedVariables-Datei 'sauber' zu halten."
+	L["delete_desc"] = "Ein gespeichertes Profil dauerhaft löschen. Das aktive Profil kann nicht gelöscht werden."
 	L["delete_sub"] = "Löscht ein Profil aus der Datenbank."
 	L["intro"] = "Hier kannst du das aktive Datenbankprofil ändern, damit du verschiedene Einstellungen für jeden Charakter erstellen kannst, wodurch eine sehr flexible Konfiguration möglich wird."
 	L["new"] = "Neu"
@@ -77,7 +77,7 @@ elseif LOCALE == "frFR" then
 	L["default"] = "Défaut"
 	L["delete"] = "Supprimer un profil"
 	L["delete_confirm"] = "Etes-vous sûr de vouloir supprimer le profil sélectionné ?"
-	L["delete_desc"] = "Supprime les profils existants inutilisés de la base de données afin de gagner de la place et de nettoyer le fichier SavedVariables."
+	L["delete_desc"] = "Supprimer définitivement un profil enregistré. Le profil actif ne peut pas être supprimé."
 	L["delete_sub"] = "Supprime un profil de la base de données."
 	L["intro"] = "Vous pouvez changer le profil actuel afin d'avoir des paramètres différents pour chaque personnage, permettant ainsi d'avoir une configuration très flexible."
 	L["new"] = "Nouveau"
@@ -97,7 +97,7 @@ elseif LOCALE == "koKR" then
 	L["default"] = "기본값"
 	L["delete"] = "프로필 삭제"
 	L["delete_confirm"] = "정말로 선택한 프로필을 삭제할까요?"
-	L["delete_desc"] = "저장 공간 절약과 SavedVariables 파일의 정리를 위해 데이터베이스에서 사용하지 않는 프로필을 삭제하세요."
+	L["delete_desc"] = "저장된 프로필을 영구히 삭제합니다. 사용 중인 프로필은 삭제할 수 없습니다."
 	L["delete_sub"] = "데이터베이스의 프로필을 삭제합니다."
 	L["intro"] = "활성 데이터베이스 프로필을 변경할 수 있고, 각 캐릭터 별로 다른 설정을 할 수 있습니다."
 	L["new"] = "새로운 프로필"
@@ -117,7 +117,7 @@ elseif LOCALE == "esES" or LOCALE == "esMX" then
 	L["default"] = "Por defecto"
 	L["delete"] = "Borrar un Perfil"
 	L["delete_confirm"] = "¿Estas seguro que quieres borrar el perfil seleccionado?"
-	L["delete_desc"] = "Borra los perfiles existentes y sin uso de la base de datos para ganar espacio y limpiar el archivo SavedVariables."
+	L["delete_desc"] = "Elimina de forma permanente un perfil guardado. No puedes borrar el perfil activo."
 	L["delete_sub"] = "Borra un perfil de la base de datos."
 	L["intro"] = "Puedes cambiar el perfil activo de tal manera que cada personaje tenga diferentes configuraciones."
 	L["new"] = "Nuevo"
@@ -137,7 +137,7 @@ elseif LOCALE == "zhTW" then
 	L["default"] = "預設"
 	L["delete"] = "刪除一個設定檔"
 	L["delete_confirm"] = "確定要刪除所選擇的設定檔嗎？"
-	L["delete_desc"] = "從資料庫裡刪除不再使用的設定檔，以節省空間，並且清理 SavedVariables 檔案。"
+	L["delete_desc"] = "永久移除已儲存的設定檔。無法刪除目前使用中的設定檔。"
 	L["delete_sub"] = "從資料庫裡刪除一個設定檔。"
 	L["intro"] = "您可以從資料庫中選擇一個設定檔來使用，如此就可以讓每個角色使用不同的設定。"
 	L["new"] = "新建"
@@ -177,7 +177,7 @@ elseif LOCALE == "ruRU" then
 	L["default"] = "По умолчанию"
 	L["delete"] = "Удалить профиль"
 	L["delete_confirm"] = "Вы уверены, что вы хотите удалить выбранный профиль?"
-	L["delete_desc"] = "Удалить существующий и неиспользуемый профиль из БД для сохранения места, и очистить SavedVariables файл."
+	L["delete_desc"] = "Удаляет сохранённый профиль без возможности восстановления. Активный профиль удалить нельзя."
 	L["delete_sub"] = "Удаление профиля из БД"
 	L["intro"] = "Изменяя активный профиль, вы можете задать различные настройки модификаций для каждого персонажа."
 	L["new"] = "Новый"
@@ -197,7 +197,7 @@ elseif LOCALE == "itIT" then
 	L["default"] = "Standard"
 	L["delete"] = "Cancella un Profilo"
 	L["delete_confirm"] = "Sei sicuro di voler cancellare il profilo selezionato?"
-	L["delete_desc"] = "Cancella i profili non utilizzati dal database per risparmiare spazio e mantenere puliti i file di configurazione SavedVariables."
+	L["delete_desc"] = "Elimina definitivamente un profilo salvato. Il profilo attivo non può essere eliminato."
 	L["delete_sub"] = "Cancella un profilo dal Database."
 	L["intro"] = "Puoi cambiare il profilo attivo, in modo da usare impostazioni diverse per ogni personaggio."
 	L["new"] = "Nuovo"
@@ -206,7 +206,7 @@ elseif LOCALE == "itIT" then
 	L["profiles_sub"] = "Gestisci Profili"
 	L["reset"] = "Reimposta Profilo"
 	L["reset_desc"] = "Riporta il tuo profilo attivo alle sue impostazioni predefinite, nel caso in cui la tua configurazione si sia corrotta, o semplicemente tu voglia re-inizializzarla."
-	L["reset_sub"] = "Reimposta il profilo ai suoi valori predefiniti."
+	L["reset_sub"] = "Ripristina le impostazioni predefinite."
 elseif LOCALE == "ptBR" then
 	L["choose"] = "Perfis Existentes"
 	L["choose_desc"] = "Você pode tanto criar um perfil novo tanto digitando um nome na caixa de texto, quanto escolher um dos perfis já existentes."
@@ -217,7 +217,7 @@ elseif LOCALE == "ptBR" then
 	L["default"] = "Padrão"
 	L["delete"] = "Remover um Perfil"
 	L["delete_confirm"] = "Tem certeza que deseja remover o perfil selecionado?"
-	L["delete_desc"] = "Remove perfis existentes e inutilizados do banco de dados para economizar espaço, e limpar o arquivo SavedVariables."
+	L["delete_desc"] = "Exclui permanentemente um perfil salvo. Não é possível excluir o perfil ativo."
 	L["delete_sub"] = "Remove um perfil do banco de dados."
 	L["intro"] = "Você pode alterar o perfil do banco de dados ativo, para que possa ter definições diferentes para cada personagem."
 	L["new"] = "Novo"

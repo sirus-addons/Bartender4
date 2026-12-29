@@ -101,8 +101,8 @@ function LibKeyBound:Initialize()
 		end)
 
 		-- Okay bindings checkbox
-		local okayBindings = CreateFrame('CheckButton', 'KeyboundDialogOkay', f, 'OptionsButtonTemplate')
-		getglobal(okayBindings:GetName() .. 'Text'):SetText(OKAY)
+		local okayBindings = CreateFrame('Button', 'KeyboundDialogOkay', f, 'OptionsButtonTemplate')
+		okayBindings:SetText(OKAY)
 
 		okayBindings:SetScript('OnClick', function(self)
 			current = (perChar:GetChecked() and 2) or 1
@@ -130,8 +130,8 @@ function LibKeyBound:Initialize()
 		end)
 
 		-- Cancel bindings checkbox
-		local cancelBindings = CreateFrame('CheckButton', 'KeyboundDialogCancel', f, 'OptionsButtonTemplate')
-		getglobal(cancelBindings:GetName() .. 'Text'):SetText(CANCEL)
+		local cancelBindings = CreateFrame('Button', 'KeyboundDialogCancel', f, 'OptionsButtonTemplate')
+		cancelBindings:SetText(CANCEL)
 
 		cancelBindings:SetScript('OnClick', function(self)
 			if InCombatLockdown() then
@@ -593,7 +593,7 @@ function LibKeyBound.Binder:SetKey(button, key)
 		if button.SetKey then
 			button:SetKey(key)
 		else
-			SetBindingClick(key, button:GetName(), 'LeftButton')
+			SetBinding(key, "CLICK "..button:GetName()..":LeftButton")
 		end
 
 		local msg

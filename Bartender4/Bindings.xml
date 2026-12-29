@@ -5,7 +5,7 @@
 			return
 		end
 		Bartender4.db.profile.buttonlock = not Bartender4.db.profile.buttonlock
-		Bartender4.Bar:ForAll("ForAll", "SetAttribute", "buttonlock", Bartender4.db.profile.buttonlock)
+		Bartender4:GetModule("ActionBars"):ForAll("ForAll", "SetAttribute", "buttonlock", Bartender4.db.profile.buttonlock)
 	</Binding>
 	<Binding name="CLICK BT4Button1:LeftButton" />
 	<Binding name="CLICK BT4Button2:LeftButton" />
@@ -127,6 +127,42 @@
 	<Binding name="CLICK BT4Button118:LeftButton" />
 	<Binding name="CLICK BT4Button119:LeftButton" />
 	<Binding name="CLICK BT4Button120:LeftButton" />
+	<Binding name="CLICK BT4Button181:LeftButton" header="BT4BLANK16" />
+	<Binding name="CLICK BT4Button182:LeftButton" />
+	<Binding name="CLICK BT4Button183:LeftButton" />
+	<Binding name="CLICK BT4Button184:LeftButton" />
+	<Binding name="CLICK BT4Button185:LeftButton" />
+	<Binding name="CLICK BT4Button186:LeftButton" />
+	<Binding name="CLICK BT4Button187:LeftButton" />
+	<Binding name="CLICK BT4Button188:LeftButton" />
+	<Binding name="CLICK BT4Button189:LeftButton" />
+	<Binding name="CLICK BT4Button190:LeftButton" />
+	<Binding name="CLICK BT4Button191:LeftButton" />
+	<Binding name="CLICK BT4Button192:LeftButton" />
+	<Binding name="CLICK BT4Button193:LeftButton" header="BT4BLANK17" />
+	<Binding name="CLICK BT4Button194:LeftButton" />
+	<Binding name="CLICK BT4Button195:LeftButton" />
+	<Binding name="CLICK BT4Button196:LeftButton" />
+	<Binding name="CLICK BT4Button197:LeftButton" />
+	<Binding name="CLICK BT4Button198:LeftButton" />
+	<Binding name="CLICK BT4Button199:LeftButton" />
+	<Binding name="CLICK BT4Button200:LeftButton" />
+	<Binding name="CLICK BT4Button201:LeftButton" />
+	<Binding name="CLICK BT4Button202:LeftButton" />
+	<Binding name="CLICK BT4Button203:LeftButton" />
+	<Binding name="CLICK BT4Button204:LeftButton" />
+	<Binding name="CLICK BT4Button205:LeftButton" header="BT4BLANK18" />
+	<Binding name="CLICK BT4Button206:LeftButton" />
+	<Binding name="CLICK BT4Button207:LeftButton" />
+	<Binding name="CLICK BT4Button208:LeftButton" />
+	<Binding name="CLICK BT4Button209:LeftButton" />
+	<Binding name="CLICK BT4Button210:LeftButton" />
+	<Binding name="CLICK BT4Button211:LeftButton" />
+	<Binding name="CLICK BT4Button212:LeftButton" />
+	<Binding name="CLICK BT4Button213:LeftButton" />
+	<Binding name="CLICK BT4Button214:LeftButton" />
+	<Binding name="CLICK BT4Button215:LeftButton" />
+	<Binding name="CLICK BT4Button216:LeftButton" />
 	<Binding name="CLICK BT4PetButton1:LeftButton" header="BT4PET" />
 	<Binding name="CLICK BT4PetButton2:LeftButton" />
 	<Binding name="CLICK BT4PetButton3:LeftButton" />

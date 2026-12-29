@@ -1,4 +1,4 @@
---- **AceDB-3.0** manages the SavedVariables of your addon.
+--- **AceDB-3.0** manages the persistent settings of your addon.
 -- It offers profile management, smart defaults and namespaces for modules.\\
 -- Data can be saved in different data-types, depending on its intended usage.
 -- The most common data-type is the `profile` type, which allows the user to choose
@@ -35,13 +35,13 @@
 -- }
 --
 -- function MyAddon:OnInitialize()
---   -- Assuming the .toc says ## SavedVariables: MyAddonDB
+--   -- Assuming the .toc says ## persistent settings: MyAddonDB
 --   self.db = LibStub("AceDB-3.0"):New("MyAddonDB", defaults, true)
 -- end
 -- @class file
 -- @name AceDB-3.0.lua
 -- @release $Id$
-local ACEDB_MAJOR, ACEDB_MINOR = "AceDB-3.0", 27
+local ACEDB_MAJOR, ACEDB_MINOR = "AceDB-3.0", 1027
 local AceDB = LibStub:NewLibrary(ACEDB_MAJOR, ACEDB_MINOR)
 
 if not AceDB then return end -- No upgrade needed

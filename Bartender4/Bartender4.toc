@@ -1,4 +1,4 @@
-﻿## Interface: 30300
+﻿## Interface: 50400
 ## X-Curse-Packaged-Version: 4.4.2-12-g94f3b58
 ## X-Curse-Project-Name: Bartender4
 ## X-Curse-Project-ID: bartender4
@@ -9,7 +9,7 @@
 
 ## Version: 4.4.2-12-g94f3b58
 
-## Author: Nevcairiel
+## Author: Sirus
 ## X-Email: h.leppkes at gmail dot com
 
 ## X-Category: Action Bars
@@ -56,7 +56,7 @@ StateBar.lua
 ActionBar.lua
 
 ## Buttons ##
-ActionButton.lua
+ActionButton.xml
 PetButton.lua
 
 ## Modules ##

@@ -42,6 +42,8 @@ function StanceBarMod:OnEnable()
 	self:ToggleOptions()
 	self.bar:RegisterEvent("PLAYER_ENTERING_WORLD")
 	self.bar:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
+	self.bar:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+	self.bar:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
 	self.bar:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
 	self.bar:RegisterEvent("UPDATE_SHAPESHIFT_USABLE")
 	self.bar:RegisterEvent("UPDATE_SHAPESHIFT_COOLDOWN")
@@ -60,14 +62,14 @@ function StanceBarMod:ApplyConfig()
 end
 
 function StanceBarMod:ReassignBindings()
-	if InCombatLockdown() then return end
+	if InCombatLockdown() then self.pendingBindings = true; return end
 	if not self.bar or not self.bar.buttons then return end
 	ClearOverrideBindings(self.bar)
-	for i = 1, min(#self.bar.buttons, 10) do
+	for i = 1, min(self.bar.numbuttons or 0, 10) do
 		local button, real_button = ("SHAPESHIFTBUTTON%d"):format(i), ("BT4StanceButton%d"):format(i)
 		for k=1, select('#', GetBindingKey(button)) do
 			local key = select(k, GetBindingKey(button))
-			SetOverrideBindingClick(self.bar, false, key, real_button)
+			SetOverrideBindingClick(self.bar, false, key, real_button, "LeftButton")
 		end
 	end
 	self.bar:ForAll("UpdateHotkeys")
@@ -162,7 +164,7 @@ end
 local actionTmpl = "Stance Button %d (%s)"
 function StanceButtonPrototype:GetActionName()
 	local id = self:GetID()
-	return format(actionTmpl, id, select(2, GetShapeshiftFormInfo(id)))
+	return format(actionTmpl, id, select(2, GetShapeshiftFormInfo(id)) or "")
 end
 
 
@@ -179,12 +181,13 @@ local function onEnter(self, ...)
 end
 
 function StanceBarMod:CreateStanceButton(id)
-	local button = setmetatable(CreateFrame("CheckButton", "BT4StanceButton" .. id, self.bar, "ShapeshiftButtonTemplate"), StanceButton_MT)
+	local button = setmetatable(CreateFrame("CheckButton", "BT4StanceButton" .. id, self.bar, "StanceButtonTemplate"), StanceButton_MT)
 	button.parent = self.bar
 	button:SetID(id)
+	button.index = id
 	button.icon = _G[button:GetName() .. "Icon"]
 	button.cooldown = _G[button:GetName() .. "Cooldown"]
-	button.hotkey = _G[button:GetName() .. "HotKey"]
+	button.hotkey = button.HotKey
 	button.normalTexture = button:GetNormalTexture()
 	button.normalTexture:SetTexture("")
 
@@ -220,7 +223,8 @@ function StanceBar:UpdateStanceButtons()
 
 	local num_stances = GetNumShapeshiftForms()
 
-	local updateBindings = (num_stances > #buttons)
+	local updateBindings = self.numbuttons ~= num_stances
+	self.numbuttons = num_stances
 
 	for i = (#buttons+1), num_stances do
 		buttons[i] = StanceBarMod:CreateStanceButton(i)
@@ -236,9 +240,9 @@ function StanceBar:UpdateStanceButtons()
 		buttons[i]:Hide()
 	end
 
-	StanceBarMod.button_count = num_stances
+	StanceBarMod.button_count = max(1, num_stances)
 	if StanceBarMod.optionobject then
-		StanceBarMod.optionobject.table.general.args.rows.max = num_stances
+		StanceBarMod.optionobject.table.general.args.rows.max = StanceBarMod.button_count
 	end
 
 	self.buttons = buttons
@@ -247,20 +251,34 @@ function StanceBar:UpdateStanceButtons()
 	if updateBindings then
 		StanceBarMod:ReassignBindings()
 	end
-	self.disabled = (GetNumShapeshiftForms() == 0) and true or nil
+	local hadNoForms = self.disabled
+	self.disabled = num_stances == 0 or nil
+	if self.disabled then
+		self.overlay:Hide()
+		self.unlocked = nil
+	elseif hadNoForms then
+		self:InitVisibilityDriver()
+		if not Bartender4.Locked then self:Unlock() end
+	end
 
 	-- need to re-set clickthrough after creating new buttons
 	self:SetClickThrough()
 end
 
+function StanceBar:RefreshForms()
+	if InCombatLockdown() then
+		self.updatePending = true
+	else
+		self.updatePending = nil
+		self:UpdateStanceButtons()
+	end
+end
+
 function StanceBar:OnEvent(event, ...)
-	if event == "PLAYER_ENTERING_WORLD" or event == "UPDATE_SHAPESHIFT_FORMS" or (event == "PLAYER_REGEN_ENABLED" and self.updatePending) then
-		if InCombatLockdown() then
-			self.updatePending = true
-		else
-			self.updatePending = nil
-			self:UpdateStanceButtons()
-		end
+	if event == "PLAYER_ENTERING_WORLD" or event == "UPDATE_SHAPESHIFT_FORMS" or event == "ACTIVE_TALENT_GROUP_CHANGED"
+		or (event == "PLAYER_SPECIALIZATION_CHANGED" and (... == nil or ... == "player"))
+		or (event == "PLAYER_REGEN_ENABLED" and self.updatePending) then
+		self:RefreshForms()
 	else
 		self:ForAll("Update")
 	end

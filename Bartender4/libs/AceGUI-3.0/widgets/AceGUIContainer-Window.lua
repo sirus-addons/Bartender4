@@ -21,7 +21,7 @@ local CreateFrame, UIParent = CreateFrame, UIParent
 ]]
 do
 	local Type = "Window"
-	local Version = 5
+	local Version = 1005
 
 	local function frameOnShow(this)
 		this.obj:Fire("OnShow")

@@ -41,7 +41,7 @@ local function generateOptions()
 				get = function() return Bartender4.db.profile.buttonlock end,
 				set = function(info, value)
 					Bartender4.db.profile.buttonlock = value
-					Bartender4.Bar:ForAll("ForAll", "SetAttribute", "buttonlock", value)
+					Bartender4:GetModule("ActionBars"):ForAll("ForAll", "SetAttribute", "buttonlock", value)
 				end,
 			},
 			minimapIcon = {

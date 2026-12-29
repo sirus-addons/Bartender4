@@ -14,7 +14,9 @@ local initialPosition
 do
 	-- Sets the Bar to its initial Position in the Center of the Screen
 	function initialPosition(bar)
-		bar:ClearSetPoint("CENTER", 0, -250 + (bar.id-1) * 38)
+		local row = tonumber(bar.id)
+		if row >= 16 then row = row - 5 end
+		bar:ClearSetPoint("CENTER", 0, -250 + (row - 1) * 38)
 		bar:SavePosition()
 	end
 end
@@ -38,7 +40,7 @@ function ActionBar:UpdateButtons(numbuttons)
 
 	local buttons = self.buttons or {}
 
-	local updateBindings = (numbuttons > #buttons)
+	local updateBindings = self.numbuttons ~= numbuttons
 	-- create more buttons if needed
 	for i = (#buttons+1), numbuttons do
 		buttons[i] = Bartender4.Button:Create(i, self)
@@ -49,6 +51,7 @@ function ActionBar:UpdateButtons(numbuttons)
 		buttons[i]:SetParent(self)
 		buttons[i]:Show()
 		buttons[i]:SetAttribute("statehidden", nil)
+		buttons[i]:SetAttribute("flyoutDirection", self.config.flyoutDirection)
 		buttons[i]:Update()
 	end
 
@@ -64,7 +67,7 @@ function ActionBar:UpdateButtons(numbuttons)
 
 	self:UpdateButtonLayout()
 	self:SetGrid()
-	if updateBindings and self.id == "1" then
+	if updateBindings and self.module.actionbars[tonumber(self.id)] then
 		self.module:ReassignBindings()
 	end
 
@@ -100,6 +103,16 @@ function ActionBar:SetEnabled(state)
 	if not state then
 		self.module:DisableBar(self.id)
 	end
+end
+
+function ActionBar:GetFlyoutDirection()
+	return self.config.flyoutDirection
+end
+
+function ActionBar:SetFlyoutDirection(direction)
+	self.config.flyoutDirection = direction
+	self:ForAll("SetAttribute", "flyoutDirection", direction)
+	self:ForAll("Update")
 end
 
 function ActionBar:GetGrid()

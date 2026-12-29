@@ -66,6 +66,7 @@ do
 	end
 
 	function barOnDragStart(self)
+		if InCombatLockdown() then return end
 		local parent = self:GetParent()
 		if Bartender4.db.profile.snapping then
 			local offset = 8 - (parent.config.padding or 0)
@@ -80,6 +81,7 @@ do
 	end
 
 	function barOnDragStop(self)
+		if InCombatLockdown() then return end
 		local parent = self:GetParent()
 		if parent.isMoving then
 			if Bartender4.db.profile.snapping then
@@ -104,14 +106,14 @@ do
 	-- Called from the _onstate-vis snippet. Hooking OnAttributeChanged instead makes the secure
 	-- handler run tainted, and every state snippet on the bar is then refused.
 	function Bar:OnFadeChanged()
+		self.faded, self.elapsed = nil, 0
 		if self:GetAttribute("fade") then
 			self:SetScript("OnUpdate", barOnUpdateFunc)
 			self:ControlFadeOut()
 		else
 			self:SetScript("OnUpdate", nil)
-			self.faded = nil
-			self:SetConfigAlpha()
 		end
+		self:SetConfigAlpha()
 	end
 end
 
@@ -208,9 +210,9 @@ function Bar:ApplyConfig(config)
 	end
 	self:LoadPosition()
 	self:SetConfigScale()
-	self:SetConfigAlpha()
 	self:SetClickThrough()
 	self:InitVisibilityDriver()
+	self:OnFadeChanged()
 end
 
 function Bar:GetAnchor()
@@ -255,8 +257,7 @@ end
 function Bar:Unlock()
 	if self.disabled or self.unlocked then return end
 	self.unlocked = true
-	self:DisableVisibilityDriver()
-	self:Show()
+	self:ApplyVisibilityDriver()
 	self.overlay:Show()
 end
 
@@ -353,7 +354,7 @@ function Bar:SetFadeOutAlpha(fadealpha)
 		self.config.fadeoutalpha = fadealpha
 	end
 	if self.faded then
-		self:SetAlpha(self.config.fadeoutalpha)
+		self:OnFadeChanged()
 	end
 end
 
@@ -372,8 +373,8 @@ function Bar:ControlFadeOut()
 		self:SetAlpha(self.config.alpha)
 		self.faded = nil
 	elseif not self.faded and not MouseIsOver(self.overlay) then
-		local fade = self:GetAttribute("fade")
-		if tonumber(fade) then
+		local fade = tonumber(self:GetAttribute("fade"))
+		if fade then
 			fade = min(max(fade, 0), 100) / 100
 			self:SetAlpha(fade)
 		else
@@ -424,7 +425,7 @@ function Bar:InitVisibilityDriver(returnOnly)
 				elseif key == "possess" then
 					table_insert(self.hidedriver, "[bonusbar:5]hide")
 				elseif key == "vehicleui" then
-					table_insert(self.hidedriver, "[vehicleui]hide")
+					table_insert(self.hidedriver, "[vehicleui][overridebar]hide")
 				elseif key == "vehicle" then
 					table_insert(self.hidedriver, "[target=vehicle,exists]hide")
 				elseif directVisCond[key] then
@@ -454,10 +455,14 @@ function Bar:InitVisibilityDriver(returnOnly)
 end
 
 function Bar:ApplyVisibilityDriver()
-	if self.unlocked then return end
-	-- default state is shown
+	if self.disabled or not self.hidedriver[1] then return end
 	local driver = table_concat(self.hidedriver, ";")
-	RegisterStateDriver(self, "vis", driver)
+	driver = driver:gsub("%[bonusbar:5%]hide", "[possessbar][bonusbar:5]hide")
+	if Bartender4.db.profile.blizzardVehicle then
+		driver = "[overridebar][vehicleui]hide;"..driver
+	end
+	if self.unlocked then driver = "[nocombat]show;"..driver end
+	RegisterStateDriver(self, "vis", "[petbattle]hide;"..driver)
 end
 
 function Bar:DisableVisibilityDriver()
@@ -494,7 +499,6 @@ function Bar:Enable()
 end
 
 function Bar:Disable()
-	if self.disabled then return end
 	self:Lock()
 	self.disabled = true
 	self:UnregisterAllEvents()

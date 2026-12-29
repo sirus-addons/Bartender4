@@ -5,6 +5,17 @@
 local AceAddon = LibStub("AceAddon-3.0")
 Bartender4 = AceAddon:NewAddon("Bartender4", "AceConsole-3.0", "AceEvent-3.0")
 Bartender4.IsDF = EditModeManagerFrame ~= nil
+Bartender4.actionPages = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 17, 18 }
+Bartender4.bindingPrefixes = {
+	[1] = "ACTIONBUTTON",
+	[3] = "MULTIACTIONBAR3BUTTON",
+	[4] = "MULTIACTIONBAR4BUTTON",
+	[5] = "MULTIACTIONBAR2BUTTON",
+	[6] = "MULTIACTIONBAR1BUTTON",
+	[16] = "MULTIACTIONBAR5BUTTON",
+	[17] = "MULTIACTIONBAR6BUTTON",
+	[18] = "MULTIACTIONBAR7BUTTON",
+}
 
 local L = LibStub("AceLocale-3.0"):GetLocale("Bartender4")
 
@@ -44,15 +55,15 @@ function Bartender4:OnInitialize()
 	self.Locked = true
 	self:RegisterEvent("PLAYER_REGEN_DISABLED", "CombatLockdown")
 
-	self:HideBlizzard()
+	self:RegisterEvent("PLAYER_REGEN_ENABLED", "CombatEnded")
 
 	if LDB then
 		createLDBLauncher()
 	end
 
 	BINDING_HEADER_Bartender4 = "Bartender4"
-	BINDING_NAME_BTTOGGLEACTIONBARLOCK = BINDING_NAME_TOGGLEACTIONBARLOCK
-	for i=1,10 do
+	BINDING_NAME_BTTOGGLEACTIONBARLOCK = BINDING_NAME_TOGGLEACTIONBARLOCK or L["Button Lock"]
+	for _, i in ipairs(self.actionPages) do
 		if i > 1 then
 			_G[('BINDING_HEADER_BT4BLANK%d'):format(i)] = "Bartender4 " .. L["Bar %s"]:format(i)
 		end
@@ -69,55 +80,63 @@ function Bartender4:OnInitialize()
 end
 
 function Bartender4:HideBlizzard()
-	-- Hide MultiBar Buttons, but keep the bars alive
-	for _, prefix in ipairs({"ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton", "MultiBarRightButton", "MultiBarLeftButton", "BonusActionButton"}) do
-		for i=1,12 do
-			local button = _G[prefix .. i]
-			button:Hide()
+	for _, bar in ipairs({ MainMenuBar, MultiBarBottomLeft, MultiBarBottomRight, MultiBarRight,
+		MultiBarLeft, MultiBar5, MultiBar6, MultiBar7, StanceBar, PetActionBarFrame, PossessActionBar }) do
+		for _, button in ipairs(bar.actionButtons) do
 			button:SetAttribute("statehidden", true)
-			button:UnregisterAllEvents()
+			button:Hide()
 		end
-	end
-	for _, bar in ipairs({MultiBarBottomLeft, MultiBarBottomRight, MultiBarRight, MultiBarLeft}) do
-		bar:UnregisterAllEvents()
-	end
-
-	UIPARENT_MANAGED_FRAME_POSITIONS['MainMenuBar'] = nil
-	UIPARENT_MANAGED_FRAME_POSITIONS['ShapeshiftBarFrame'] = nil
-	UIPARENT_MANAGED_FRAME_POSITIONS['PossessBarFrame'] = nil
-	UIPARENT_MANAGED_FRAME_POSITIONS['PETACTIONBAR_YPOS'] = nil
-
-	MainMenuBar:UnregisterAllEvents()
-	MainMenuBar:Hide()
-
-	MainMenuBarArtFrame:UnregisterEvent("ACTIONBAR_PAGE_CHANGED")
-	MainMenuBarArtFrame:UnregisterEvent("ADDON_LOADED")
-	MainMenuBarArtFrame:Hide()
-
-	ShapeshiftBarFrame:UnregisterAllEvents()
-	ShapeshiftBarFrame:Hide()
-
-	BonusActionBarFrame:UnregisterAllEvents()
-	BonusActionBarFrame:Hide()
-
-	PossessBarFrame:UnregisterAllEvents()
-	PossessBarFrame:Hide()
-
-	PetActionBarFrame:UnregisterAllEvents()
-	PetActionBarFrame:SetParent(MainMenuBar)
-	for i=1,10 do
-		_G["PetActionButton" .. i]:UnregisterAllEvents()
-	end
-
-	if self.IsDF then
-		MainMenuBar:SetParent(UIHider)
-		ShapeshiftBarFrame:SetParent(UIHider)
-		PossessBarFrame:SetParent(UIHider)
+		bar:SetParent(UIHider)
 	end
 end
 
 function Bartender4:OnEnable()
+	if InCombatLockdown() then
+		self.pendingEnable = {}
+		for _, module in self:IterateModules() do
+			if module:IsEnabled() then
+				self.pendingEnable[#self.pendingEnable + 1] = module
+				module:SetEnabledState(false)
+			end
+		end
+		return
+	end
+	self:HideBlizzard()
 	self:UpdateBlizzardVehicle()
+end
+
+function Bartender4:CombatEnded()
+	if self.pendingEnable then
+		local modules = self.pendingEnable
+		self.pendingEnable = nil
+		self:OnEnable()
+		for _, module in ipairs(modules) do module:Enable() end
+		return
+	end
+	if self.pendingLock then
+		self.pendingLock = nil
+		self:Lock()
+	end
+	if self.pendingProfile then
+		self.pendingProfile = nil
+		self:UpdateModuleConfigs()
+	end
+	for _, module in self:IterateModules() do
+		if module:IsEnabled() then
+			if module.pendingLayout then
+				module.pendingLayout = nil
+				module:ApplyConfig()
+			end
+			if module.pendingStates then
+				module.pendingStates = nil
+				module:UpdateStates()
+			end
+			if module.pendingBindings then
+				module.pendingBindings = nil
+				module:ReassignBindings()
+			end
+		end
+	end
 end
 
 function Bartender4:RegisterDefaultsKey(key, subdefaults)
@@ -127,6 +146,10 @@ function Bartender4:RegisterDefaultsKey(key, subdefaults)
 end
 
 function Bartender4:UpdateModuleConfigs()
+	if InCombatLockdown() then
+		self.pendingProfile = true
+		return
+	end
 	local unlock = false
 	if not self.Locked then
 		self:Lock()
@@ -139,7 +162,7 @@ function Bartender4:UpdateModuleConfigs()
 			v:ApplyConfig()
 		end
 	end
-	self.Bar:ForAll("ForAll", "SetAttribute", "buttonlock", self.db.profile.buttonlock)
+	self:GetModule("ActionBars"):ForAll("ForAll", "SetAttribute", "buttonlock", self.db.profile.buttonlock)
 	self.Bar:ForAll("UpdateOnClickDown")
 	if LDB and LDBIcon then
 		LDBIcon:Refresh("Bartender4", Bartender4.db.profile.minimapIcon)
@@ -153,86 +176,44 @@ function Bartender4:UpdateModuleConfigs()
 end
 
 function Bartender4:UpdateBlizzardVehicle()
-	local vehicleEventFrame = self.IsDF and MainMenuBar or MainMenuBarArtFrame
-	if self.db.profile.blizzardVehicle then
-		vehicleEventFrame:RegisterEvent("UNIT_ENTERING_VEHICLE")
-		vehicleEventFrame:RegisterEvent("UNIT_ENTERED_VEHICLE")
-		vehicleEventFrame:RegisterEvent("UNIT_EXITING_VEHICLE")
-		vehicleEventFrame:RegisterEvent("UNIT_EXITED_VEHICLE")
-		vehicleEventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
-		Bartender4:GetModule("Vehicle"):Disable()
-
-		if not self.IsDF then
-			RegisterStateDriver(MainMenuBar, "visibility", "hide")
-			RegisterStateDriver(ShapeshiftBarFrame, "visibility", "hide")
-			RegisterStateDriver(PossessBarFrame, "visibility", "hide")
-		end
-
-		if not self.vehicleController then
-			self.vehicleController = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
-			self.vehicleController:SetAttribute("_onstate-vehicle", [[
-				if newstate == "vehicle" then
-					for i=1,6 do
-						local button, vbutton = ("ACTIONBUTTON%d"):format(i), ("VehicleMenuBarActionButton%d"):format(i)
-						for k=1,select('#', GetBindingKey(button)) do
-							local key = select(k, GetBindingKey(button))
-							self:SetBindingClick(true, key, vbutton)
-						end
-					end
-				else
-					self:ClearBindings()
-				end
-			]])
-		end
-		RegisterStateDriver(self.vehicleController, "vehicle", "[vehicleui]vehicle;novehicle")
-		if not self.IsDF then
-			local btn = "VehicleMenuBarActionButton%d"
-			for i=1,6 do
-				local name = btn:format(i)
-				local button = _G[name]
-				button.UpdateUsable = Bartender4.Button.prototype.UpdateUsable
-				button:SetScript("OnUpdate", Bartender4.Button.onUpdate)
-				button.icon = _G[("%sIcon"):format(name)]
-				button.border = _G[("%sBorder"):format(name)]
-				button.cooldown = _G[("%sCooldown"):format(name)]
-				button.macroName = _G[("%sName"):format(name)]
-				button.hotkey = _G[("%sHotKey"):format(name)]
-				button.count = _G[("%sCount"):format(name)]
-				button.flash = _G[("%sFlash"):format(name)]
-				button.BT4init = true
-				button:SetParent(VehicleMenuBarActionButtonFrame)
-			end
-			self.vehicleButtonsChanged = true
-		end
-	else
-		vehicleEventFrame:UnregisterEvent("UNIT_ENTERING_VEHICLE")
-		vehicleEventFrame:UnregisterEvent("UNIT_ENTERED_VEHICLE")
-		vehicleEventFrame:UnregisterEvent("UNIT_EXITING_VEHICLE")
-		vehicleEventFrame:UnregisterEvent("UNIT_EXITED_VEHICLE")
-		vehicleEventFrame:UnregisterEvent("PLAYER_ENTERING_WORLD")
-
-		local vehicleModule = Bartender4:GetModule("Vehicle")
-		if vehicleModule.db and vehicleModule.db.profile.enabled then
-			vehicleModule:Enable()
-		end
-		if not self.IsDF then
-			UnregisterStateDriver(MainMenuBar, "visibility")
-			UnregisterStateDriver(ShapeshiftBarFrame, "visibility")
-			UnregisterStateDriver(PossessBarFrame, "visibility")
-		end
-		if self.vehicleController then
-			UnregisterStateDriver(self.vehicleController, "vehicle")
-		end
-		if self.vehicleButtonsChanged then
-			local btn = "VehicleMenuBarActionButton%d"
-			for i=1,6 do
-				local button = _G[btn:format(i)]
-				button.BT4init = nil
-				button:SetScript("OnUpdate", ActionButton_OnUpdate)
-			end
-			self.vehicleButtonsChanged = nil
-		end
+	local native = self.db.profile.blizzardVehicle
+	OverrideActionBar:SetParent(native and UIParent or UIHider)
+	if native and MainMenuBarVehicleLeaveButton:GetParent() == MainMenuBar then
+		MainMenuBarVehicleLeaveButton:SetParent(UIParent)
 	end
+	local module = self:GetModule("Vehicle")
+	if native then
+		module:Disable()
+	elseif module.db and module.db.profile.enabled then
+		module:Enable()
+	end
+	self.Bar:ForAll("ApplyVisibilityDriver")
+	self:UpdateBindingDriver()
+end
+
+function Bartender4:UpdateBindingDriver()
+	if not self.vehicleController then
+		self.vehicleController = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
+		self.vehicleController:SetAttribute("_onstate-bindings", [[
+			self:ClearBindings()
+			if newstate ~= "native" then return end
+			for i = 1, 12 do
+				local command = "ACTIONBUTTON"..i
+				for j = 1, select("#", GetBindingKey(command)) do
+					self:SetBinding(true, select(j, GetBindingKey(command)), command)
+				end
+				local click = "CLICK BT4Button"..i..":LeftButton"
+				for j = 1, select("#", GetBindingKey(click)) do
+					self:SetBinding(true, select(j, GetBindingKey(click)), command)
+				end
+			end
+		]])
+	end
+	local controller = self.vehicleController
+	UnregisterStateDriver(controller, "bindings")
+	controller:SetAttribute("state-bindings", "default")
+	local driver = self.db.profile.blizzardVehicle and "[overridebar][vehicleui]native;" or ""
+	RegisterStateDriver(controller, "bindings", "[petbattle]native;"..driver.."default")
 end
 
 function Bartender4:CombatLockdown()
@@ -307,8 +288,8 @@ function Bartender4:ShowUnlockDialog()
 			setSnap(snapping:GetChecked())
 		end)
 
-		local lockBars = CreateFrame('CheckButton', 'Bartender4DialogLock', f, 'OptionsButtonTemplate')
-		getglobal(lockBars:GetName() .. 'Text'):SetText(L["Lock"])
+		local lockBars = CreateFrame('Button', 'Bartender4DialogLock', f, 'OptionsButtonTemplate')
+		lockBars:SetText(L["Lock"])
 
 		lockBars:SetScript('OnClick', function(self)
 			Bartender4:Lock()
@@ -344,6 +325,12 @@ end
 
 function Bartender4:Lock()
 	if not self.Locked then
+		if InCombatLockdown() then
+			self.pendingLock = true
+			for _, bar in self.Bar:GetAll() do bar.overlay:Hide() end
+			self:HideUnlockDialog()
+			return
+		end
 		self.Locked = true
 		Bartender4.Bar:ForAll("Lock")
 		self:HideUnlockDialog()
@@ -369,6 +356,7 @@ function Bartender4.modulePrototype:ToggleModule(info, value)
 	else
 		value = self.db.profile.enabled
 	end
+	if self == Bartender4:GetModule("Vehicle") and Bartender4.db.profile.blizzardVehicle then value = false end
 	if value and not self:IsEnabled() then
 		self:Enable()
 	elseif not value and self:IsEnabled() then
@@ -384,6 +372,7 @@ end
 
 function Bartender4.modulePrototype:OnDisable()
 	if not self.bar then return end
+	if self.ReassignBindings then ClearOverrideBindings(self.bar) end
 	-- assign new config table
 	self.bar.config = self.db.profile
 	self.bar:Disable()
