@@ -1,11 +1,12 @@
 ﻿## Interface: 50400
+## X-SIRUS-VERSION: 1
 ## X-Curse-Packaged-Version: 4.4.2-12-g94f3b58
 ## X-Curse-Project-Name: Bartender4
 ## X-Curse-Project-ID: bartender4
 ## X-Curse-Repository-ID: wow/bartender4/mainline
 
 ## Title: Bartender4
-## Notes: |@Version: 10@|Simple and Advanced combined - Bartender4 ActionBar AddOn
+## Notes: Simple and Advanced combined - Bartender4 ActionBar AddOn
 
 ## Version: 4.4.2-12-g94f3b58
 
