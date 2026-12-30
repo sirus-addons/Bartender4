@@ -20,6 +20,7 @@ do
 		actionbar = "StateOption",
 		possess = "StateOption",
 		autoassist = "ConfigAutoAssist",
+		mouseover = "Mouseover",
 		customEnabled = "StateOption",
 		custom = "StateOption",
 		customCopy = "CopyCustomConditionals",
@@ -65,7 +66,10 @@ local validStanceTable = {
 	(L["Page %2d"]):format(7),
 	(L["Page %2d"]):format(8),
 	(L["Page %2d"]):format(9),
-	(L["Page %2d"]):format(10)
+	(L["Page %2d"]):format(10),
+	[16] = (L["Page %2d"]):format(16),
+	[17] = (L["Page %2d"]):format(17),
+	[18] = (L["Page %2d"]):format(18),
 }
 
 
@@ -77,7 +81,7 @@ local function createOptionGroup(k, id)
 		type = "select",
 		arg = "stance",
 		values = validStanceTable,
-		name = Bartender4.StanceMap[playerclass][k].name,
+		name = Bartender4.StanceMap[playerclass][k].name or Bartender4.StanceMap[playerclass][k].id,
 	}
 	return tbl
 end
@@ -118,6 +122,14 @@ function StateBar:GetOptionObject()
 			type = "toggle",
 			name = L["Auto-Assist"],
 			desc = L["Enable Auto-Assist for this bar.\n Auto-Assist will automatically try to cast on your target's target if your target is no valid target for the selected spell."],
+			get = optGetter,
+			set = optSetter,
+			width = "full",
+		},
+		mouseover = {
+			order = 4,
+			type = "toggle",
+			name = L["Mouseover casting"],
 			get = optGetter,
 			set = optSetter,
 			width = "full",

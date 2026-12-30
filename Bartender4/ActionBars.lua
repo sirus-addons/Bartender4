@@ -13,6 +13,7 @@ local abdefaults = {
 		buttons = 12,
 		hidemacrotext = false,
 		showgrid = false,
+		flyoutDirection = "UP",
 	}, Bartender4.StateBar.defaults),
 	[1] = {
 		states = {
@@ -22,7 +23,8 @@ local abdefaults = {
 			stance = {
 				DRUID = { bear = 9, cat = 7, prowl = 8 },
 				WARRIOR = { battle = 7, def = 8, berserker = 9 },
-				ROGUE = { stealth = 7, shadowdance = 7 }
+				ROGUE = { stealth = 7, shadowdance = 7 },
+				MONK = { tiger = 7, ox = 8, serpent = 9 },
 			},
 		},
 		visibility = {
@@ -43,6 +45,11 @@ local abdefaults = {
 	},
 }
 
+for page = 16, 18 do
+	local visible = _G["MultiBar"..(page - 11).."_IsVisible"]
+	abdefaults[page] = { enabled = visible and not not visible() or false }
+end
+
 local defaults = {
 	profile = {
 		actionbars = abdefaults,
@@ -57,14 +64,13 @@ function BT4ActionBars:OnInitialize()
 	ActionBar_MT = {__index = ActionBar}
 end
 
--- setup the 10 actionbars
 local first = true
 function BT4ActionBars:OnEnable()
 	if first then
 		self.playerclass = select(2, UnitClass("player"))
 		self.actionbars = {}
 
-		for i=1,10 do
+		for _, i in ipairs(Bartender4.actionPages) do
 			local config = self.db.profile.actionbars[i]
 			if config.enabled then
 				self.actionbars[i] = self:Create(i, config)
@@ -73,10 +79,25 @@ function BT4ActionBars:OnEnable()
 			end
 		end
 
+		self.talentEvents = CreateFrame("Frame")
+		self.talentEvents:RegisterCustomEvent("PLAYER_TALENT_UPDATE_EX")
+		self.talentEvents:RegisterCustomEvent("PLAYER_TALENT_ACTIVE_GROUP_REFRESH")
+		local function refresh(frame)
+			frame:SetScript("OnUpdate", nil)
+			if not self:IsEnabled() then return end
+			self:UpdateStates()
+			local stance = Bartender4:GetModule("StanceBar")
+			if stance:IsEnabled() and stance.bar then stance.bar:RefreshForms() end
+		end
+		self.talentEvents:SetScript("OnEvent", function(frame) frame:SetScript("OnUpdate", refresh) end)
 		first = nil
 	end
 
 	self:RegisterEvent("UPDATE_BINDINGS", "ReassignBindings")
+	self:RegisterEvent("UPDATE_SHAPESHIFT_FORMS", "UpdateStates")
+	self:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", "UpdateStates")
+	self:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED", "UpdateStates")
+	self:RegisterEvent("PLAYER_ENTERING_WORLD", "UpdateStates")
 	self:ReassignBindings()
 end
 
@@ -105,7 +126,7 @@ function BT4ActionBars:SetupOptions()
 		}
 
 		-- iterate over bars and create their option tables
-		for i=1,10 do
+		for _, i in ipairs(Bartender4.actionPages) do
 			local config = self.db.profile.actionbars[i]
 			if config.enabled then
 				self:CreateBarOption(i)
@@ -118,7 +139,7 @@ end
 
 -- Applys the config in the current profile to all active Bars
 function BT4ActionBars:ApplyConfig()
-	for i=1,10 do
+	for _, i in ipairs(Bartender4.actionPages) do
 		local config = self.db.profile.actionbars[i]
 		-- make sure the bar has its current config object if it exists already
 		if self.actionbars[i] then
@@ -137,38 +158,56 @@ function BT4ActionBars:ToggleModule()
 	return
 end
 
-function BT4ActionBars:ReassignBindings()
-	if InCombatLockdown() then return end
-	if not self.actionbars or not self.actionbars[1] then return end
-	local frame = self.actionbars[1]
-	ClearOverrideBindings(frame)
-	for i = 1,min(#frame.buttons, 12) do
-		local button, real_button = ("ACTIONBUTTON%d"):format(i), ("BT4Button%d"):format(i)
-		for k=1, select('#', GetBindingKey(button)) do
-			local key = select(k, GetBindingKey(button))
-			SetOverrideBindingClick(frame, false, key, real_button)
+function BT4ActionBars:UpdateStates(event, unit)
+	if event == "PLAYER_SPECIALIZATION_CHANGED" and unit and unit ~= "player" then return end
+	if InCombatLockdown() then
+		self.pendingStates = true
+		return
+	end
+	for _, bar in self:GetAll() do
+		if not bar.disabled then
+			bar:UpdateStates()
+			bar:ForAll("Update")
 		end
 	end
+end
 
+function BT4ActionBars:ReassignBindings()
+	if self.assigning or not self.actionbars then return end
+	if InCombatLockdown() then
+		self.pendingBindings = true
+		return
+	end
+	self.assigning = true
 	local renamed
 	for i = 1, 120 do
-		-- rename old bindings from <buttonname>Secure to only <buttonname>
-		local button, real_button = ("CLICK BT4Button%dSecure:LeftButton"):format(i), ("BT4Button%d"):format(i)
-
-		for k=1, select('#', GetBindingKey(button)) do
-			local key = select(k, GetBindingKey(button))
-			if key and key ~= "" then
-				SetBindingClick(key, real_button, "LeftButton")
+		local old = ("CLICK BT4Button%dSecure:LeftButton"):format(i)
+		for _, key in ipairs({GetBindingKey(old)}) do
+			if key ~= "" and SetBinding(key, "CLICK BT4Button"..i..":LeftButton") then
 				renamed = true
 			end
 		end
 	end
-	if renamed then
-		SaveBindings(GetCurrentBindingSet() or 1)
+	if renamed then SaveBindings(GetCurrentBindingSet() or 1) end
+
+	for id, bar in self:GetAll() do
+		ClearOverrideBindings(bar)
+		if not bar.disabled and bar.buttons then
+			local prefix = Bartender4.bindingPrefixes[id]
+			if prefix then
+				for i = 1, bar.numbuttons do
+					for _, key in ipairs({GetBindingKey(prefix..i)}) do
+						SetOverrideBindingClick(bar, false, key, bar.buttons[i]:GetName(), "LeftButton")
+					end
+				end
+			end
+			bar:ForAll("UpdateHotkeys")
+		end
 	end
+	Bartender4:UpdateBindingDriver()
+	self.assigning = nil
 end
 
--- Creates a new bar object based on the id and the specified config
 function BT4ActionBars:Create(id, config)
 	local id = tostring(id)
 	local bar = setmetatable(Bartender4.StateBar:Create(id, config, (L["Bar %s"]):format(id)), ActionBar_MT)
@@ -187,6 +226,7 @@ function BT4ActionBars:DisableBar(id)
 	if not bar then return end
 
 	bar.config.enabled = false
+	ClearOverrideBindings(bar)
 	bar:Disable()
 	self:CreateBarOption(id, self.disabledoptions)
 end
@@ -199,8 +239,10 @@ function BT4ActionBars:EnableBar(id)
 	if not bar then
 		bar = self:Create(id, config)
 		self.actionbars[id] = bar
+		self:ReassignBindings()
 	else
 		bar.disabled = nil
+		bar.numbuttons = nil
 		self:CreateBarOption(id)
 		bar:ApplyConfig(config)
 	end

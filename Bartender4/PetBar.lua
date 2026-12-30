@@ -59,14 +59,14 @@ function PetBarMod:OnEnable()
 end
 
 function PetBarMod:ReassignBindings()
-	if InCombatLockdown() then return end
+	if InCombatLockdown() then self.pendingBindings = true; return end
 	if not self.bar or not self.bar.buttons then return end
 	ClearOverrideBindings(self.bar)
 	for i = 1, 10 do
 		local button, real_button = ("BONUSACTIONBUTTON%d"):format(i), ("BT4PetButton%d"):format(i)
 		for k=1, select('#', GetBindingKey(button)) do
 			local key = select(k, GetBindingKey(button))
-			SetOverrideBindingClick(self.bar, false, key, real_button)
+			SetOverrideBindingClick(self.bar, false, key, real_button, "LeftButton")
 		end
 	end
 	self.bar:ForAll("UpdateHotkeys")

@@ -5,88 +5,77 @@
 local L = LibStub("AceLocale-3.0"):GetLocale("Bartender4")
 
 -- register module
-local VehicleBarMod = Bartender4:NewModule("Vehicle", "AceHook-3.0")
-
--- fetch upvalues
 local Bar = Bartender4.Bar.prototype
-
-local setmetatable = setmetatable
-
--- GLOBALS: MainMenuBarVehicleLeaveButton, CanExitVehicle
-
--- create prototype information
 local VehicleBar = setmetatable({}, {__index = Bar})
-
 local defaults = { profile = Bartender4:Merge({
 	enabled = true,
-	visibility = {
-		vehicleui = false,
-	},
+	visibility = { vehicleui = false },
 }, Bartender4.Bar.defaults) }
 
-function VehicleBarMod:OnInitialize()
-	self.db = Bartender4.db:RegisterNamespace("Vehicle", defaults)
-	self:SetEnabledState(self.db.profile.enabled)
-end
-
-function VehicleBarMod:OnEnable()
-	if not self.bar then
-		self.bar = setmetatable(Bartender4.Bar:Create("Vehicle", self.db.profile, L["Vehicle Bar"]), {__index = VehicleBar})
-		self.bar.content = MainMenuBarVehicleLeaveButton
-		self.bar.content:SetParent(self.bar)
+local function RegisterBar(id, name, content, x, y, size)
+	local module = Bartender4:NewModule(id, "AceHook-3.0")
+	function module:OnInitialize()
+		self.db = Bartender4.db:RegisterNamespace(id, defaults)
+		self:SetEnabledState(self.db.profile.enabled and (id ~= "Vehicle" or not Bartender4.db.profile.blizzardVehicle))
 	end
-	if Bartender4.IsDF then
-		self:SecureHook("MainMenuBarVehicleLeaveButton_Update", "UIParent_ManageFramePositions")
-	else
-		self:RawHook("MainMenuBarVehicleLeaveButton_Update", true)
+
+	function module:OnEnable()
+		if not self.bar then
+			self.bar = setmetatable(Bartender4.Bar:Create(id, self.db.profile, name), {__index = VehicleBar})
+			self.bar.content = content
+			self.bar.x, self.bar.y, self.bar.size = x, y, size
+		end
+		self.oldPoint = {content:GetPoint(1)}
+		self.oldParent = content:GetParent()
+		self.oldIgnore = content.ignoreFramePositionManager
+		content.ignoreFramePositionManager = true
+		content:SetParent(self.bar)
+		if id == "Vehicle" then
+			self:SecureHook("MainMenuBarVehicleLeaveButton_Update", "UpdateLayout")
+		end
+		self:SecureHook("UIParent_ManageFramePositions", "UpdateLayout")
+		self:SecureHookScript(content, "OnShow", "UpdateLayout")
+		self.bar:Enable()
+		self:ToggleOptions()
+		self:ApplyConfig()
 	end
-	self:SecureHook("UIParent_ManageFramePositions")
-	self.bar:Enable()
-	self:ToggleOptions()
-	self:ApplyConfig()
-end
 
-function VehicleBarMod:ApplyConfig()
-	self.bar:ApplyConfig(self.db.profile)
-end
+	function module:OnDisable()
+		if not self.bar then return end
+		content.ignoreFramePositionManager = self.oldIgnore
+		content:SetParent(id == "Vehicle" and UIParent or self.oldParent)
+		content:ClearAllPoints()
+		if self.oldPoint[1] then content:SetPoint(unpack(self.oldPoint)) end
+		Bartender4.modulePrototype.OnDisable(self)
+	end
 
-local function ShouldVehicleButtonBeShown()
-	return CanExitVehicle() or UnitOnTaxi("player")
-end
+	function module:ApplyConfig()
+		self.bar:ApplyConfig(self.db.profile)
+	end
 
-function VehicleBarMod:MainMenuBarVehicleLeaveButton_Update()
-	if ShouldVehicleButtonBeShown() then
+	function module:UpdateLayout()
+		if not self:IsEnabled() or self.moving then return end
+		if InCombatLockdown() then self.pendingLayout = true; return end
+		self.moving = true
 		self.bar:PerformLayout()
-		MainMenuBarVehicleLeaveButton:Show()
-		MainMenuBarVehicleLeaveButton:Enable()
-	else
-		MainMenuBarVehicleLeaveButton:SetHighlightTexture([[Interface\Buttons\ButtonHilight-Square]], "ADD")
-		MainMenuBarVehicleLeaveButton:UnlockHighlight()
-		MainMenuBarVehicleLeaveButton:Hide()
-	end
-end
-
-function VehicleBarMod:UIParent_ManageFramePositions()
-	if ShouldVehicleButtonBeShown() then
-		self.bar:PerformLayout()
+		self.moving = nil
 	end
 end
 
 function VehicleBar:ApplyConfig(config)
 	Bar.ApplyConfig(self, config)
-
 	if not self.config.position.x then
-		self:ClearSetPoint("CENTER", 120, 27)
-		self:PerformLayout()
+		self:ClearSetPoint("CENTER", self.x, self.y)
 		self:SavePosition()
 	end
-
 	self:PerformLayout()
 end
 
 function VehicleBar:PerformLayout()
-	self:SetSize(32,32)
-	local bar = self.content
-	bar:ClearAllPoints()
-	bar:SetPoint("TOPLEFT", 0, 0)
+	self:SetSize(max(self.size, self.content:GetWidth()), max(self.size, self.content:GetHeight()))
+	self.content:ClearAllPoints()
+	self.content:SetPoint("TOPLEFT", self, "TOPLEFT")
 end
+
+RegisterBar("Vehicle", L["Vehicle Bar"], MainMenuBarVehicleLeaveButton, 120, 27, 32)
+RegisterBar("ExtraActionBar", L["Extra Action Bar"], ExtraAbilityContainer, 210, -100, 64)

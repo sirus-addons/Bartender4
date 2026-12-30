@@ -4,20 +4,18 @@
 ]]
 local L = LibStub("AceLocale-3.0"):GetLocale("Bartender4")
 
-local VehicleBarMod = Bartender4:GetModule("Vehicle", true)
-if not VehicleBarMod then return end
-
--- fetch upvalues
 local Bar = Bartender4.Bar.prototype
 
-function VehicleBarMod:SetupOptions()
+local function SetupOptions(self)
+	local extra = self == Bartender4:GetModule("ExtraActionBar")
 	if not self.options then
 		self.optionobject = Bar:GetOptionObject()
 		local enabled = {
 			type = "toggle",
 			order = 1,
 			name = L["Enabled"],
-			desc = L["Enable the Vehicle Bar"],
+			desc = extra and L["Extra Action Bar"] or L["Enable the Vehicle Bar"],
+			disabled = function() return not extra and Bartender4.db.profile.blizzardVehicle end,
 			get = function() return self.db.profile.enabled end,
 			set = "ToggleModule",
 			handler = self,
@@ -36,13 +34,16 @@ function VehicleBarMod:SetupOptions()
 			}
 		}
 		self.options = {
-			order = 30,
+			order = extra and 31 or 30,
 			type = "group",
-			name = L["VehicleBar"],
-			desc = L["Configure the VehicleBar"],
+			name = extra and L["Extra Action Bar"] or L["VehicleBar"],
+			desc = extra and L["Extra Action Bar"] or L["Configure the VehicleBar"],
 			childGroups = "tab",
 		}
-		Bartender4:RegisterBarOptions("Vehicle", self.options)
+		Bartender4:RegisterBarOptions(extra and "ExtraActionBar" or "Vehicle", self.options)
 	end
 	self.options.args = self:IsEnabled() and self.optionobject.table or self.disabledoptions
 end
+
+Bartender4:GetModule("Vehicle").SetupOptions = SetupOptions
+Bartender4:GetModule("ExtraActionBar").SetupOptions = SetupOptions

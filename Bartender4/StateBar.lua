@@ -10,6 +10,7 @@ local StateBar_MT = {__index = StateBar}
 
 local defaults = Bartender4:Merge({
 	autoassist = false,
+	mouseover = false,
 	states = {
 		enabled = false,
 		possess = false,
@@ -54,6 +55,25 @@ local modifiers = { "ctrl", "alt", "shift" }
 local _, playerclass = UnitClass("player")
 
 -- specifiy the available stances for each class
+local function GetFormIndex(name)
+	for i = 1, GetNumShapeshiftForms() do
+		if name == select(2, GetShapeshiftFormInfo(i)) then return i end
+	end
+end
+
+local function FormCondition(class, stance)
+	local index = GetFormIndex(stance.name)
+	if class == "WARRIOR" or class == "MONK" then
+		local form = index and fmt("[form:%d]", index) or ""
+		return form..fmt("[bonusbar:%d]", stance.index)
+	elseif stance.id == "shadowdance" or stance.id == "treeoflife" then
+		return fmt("[form:%d][bonusbar:%d]", index or GetNumShapeshiftForms() + 1, stance.index)
+	elseif stance.type == "form" then
+		return fmt("[form:%d]", index or stance.index)
+	end
+	return fmt("[bonusbar:%d]", stance.index)
+end
+
 local DefaultStanceMap = setmetatable({}, { __index = function(t,k)
 	local newT = nil
 	if k == "WARRIOR" then
@@ -82,7 +102,13 @@ local DefaultStanceMap = setmetatable({}, { __index = function(t,k)
 		}
 	elseif k == "WARLOCK" then
 		newT = {
-			{ id = "metamorphosis", name = GetSpellInfo(59672), index = 2, type = "form"},
+			{ id = "metamorphosis", name = GetSpellInfo(103958) or GetSpellInfo(59672), index = 1, type = "form"},
+		}
+	elseif k == "MONK" then
+		newT = {
+			{ id = "tiger", name = GetSpellInfo(103985) or GetSpellInfo(115074), index = 1 },
+			{ id = "ox", name = GetSpellInfo(115069), index = 2 },
+			{ id = "serpent", name = GetSpellInfo(115070), index = 3 },
 		}
 	end
 	rawset(t, k, newT)
@@ -92,6 +118,7 @@ end})
 Bartender4.StanceMap = DefaultStanceMap
 
 local stancemap
+local possessDriver = "[vehicleui]vehicle;[overridebar]override;[possessbar]possess;[shapeshift]temporary;[bonusbar:5]possess"
 function StateBar:UpdateStates(returnOnly)
 	if not self.buttons then return end
 	if not stancemap and DefaultStanceMap[playerclass] then
@@ -108,11 +135,11 @@ function StateBar:UpdateStates(returnOnly)
 
 		-- possessing will always be the most important change, if enabled
 		if self:GetStateOption("possess") then
-			table_insert(statedriver, "[bonusbar:5]11")
+			table_insert(statedriver, possessDriver)
 		end
 
 		-- highest priority have our temporary quick-swap keys
-		for _,v in pairs(modifiers) do
+		for _,v in ipairs(modifiers) do
 			local page = self:GetStateOption(v)
 			if page and page ~= 0 then
 				table_insert(statedriver, fmt("[mod:%s]%s", v, page))
@@ -129,37 +156,49 @@ function StateBar:UpdateStates(returnOnly)
 		-- third priority the stances
 		if stancemap then
 			if not stateconfig.stance[playerclass] then stateconfig.stance[playerclass] = {} end
-			for i,v in pairs(stancemap) do
-				local state = self:GetStanceState(v)
-				if state and state ~= 0 and v.index then
-					-- hack for druid prowl, since its no real "stance", but we want to handle it anyway
-					if playerclass == "DRUID" and v.id == "cat" then
-						local prowl = self:GetStanceState("prowl")
-						if prowl and prowl ~= 0 then
-							table_insert(statedriver, fmt("[bonusbar:%s,stealth:1]%s", v.index, prowl))
-						end
+			for _, stance in ipairs(stancemap) do
+				if stance.id == "cat" then
+					local prowl = self:GetStanceState("prowl")
+					if prowl ~= 0 then
+						table_insert(statedriver, fmt("[bonusbar:1,stealth:1]%s", prowl))
 					end
-					table_insert(statedriver, fmt("[%s:%s]%s", v.type or "bonusbar", v.index, state))
+				end
+				local state = self:GetStanceState(stance)
+				if stance.index and state ~= 0 then
+					table_insert(statedriver, FormCondition(playerclass, stance)..state)
 				end
 			end
 		end
 
 		table_insert(statedriver, tostring(self:GetDefaultState() or 0))
 		statedriver = table_concat(statedriver, ";")
-		if returnOnly then
-			return statedriver
-		end
 	else
 		statedriver = self:GetStateOption("custom")
 	end
 
+	if returnOnly then return statedriver end
+	statedriver = (statedriver or "0"):gsub("%[bonusbar:5%]11", possessDriver)
 	self:SetAttribute("_onstate-page", [[
-		self:SetAttribute("state", newstate)
-		control:ChildUpdate("state", newstate)
+		local page = tonumber(newstate)
+		local mode
+		if page == 11 or newstate == "vehicle" or newstate == "override" or newstate == "possess" or newstate == "temporary" then
+			if HasVehicleActionBar() then
+				page, mode = GetVehicleBarIndex(), "vehicle"
+			elseif HasOverrideActionBar() then
+				page, mode = GetOverrideBarIndex(), "override"
+			elseif HasTempShapeshiftActionBar() then
+				page, mode = GetTempShapeshiftBarIndex(), "temporary"
+			else
+				page, mode = 11, "possess"
+			end
+		end
+		self:SetAttribute("mode", mode)
+		self:SetAttribute("state", page or 0)
+		control:ChildUpdate("state", page or 0)
 	]])
 
 	UnregisterStateDriver(self, "page")
-	self:SetAttribute("state-page", "0")
+	self:SetAttribute("state-page", 0)
 
 	RegisterStateDriver(self, "page", statedriver or "0")
 
@@ -184,13 +223,22 @@ function StateBar:UpdateStates(returnOnly)
 	end
 
 	UnregisterStateDriver(self, "assist-help")
-	self:SetAttribute("state-assist-help", "nil")
+	self:SetAttribute("state-assist-help", nil)
 	UnregisterStateDriver(self, "assist-harm")
-	self:SetAttribute("state-assist-harm", "nil")
+	self:SetAttribute("state-assist-harm", nil)
 
-	if self.config.autoassist then
-		RegisterStateDriver(self, "assist-help", ("%s%s[help]nil; [target=targettarget, help]targettarget; nil"):format(preSelf, preFocus))
-		RegisterStateDriver(self, "assist-harm", ("%s[harm]nil; [target=targettarget, harm]targettarget; nil"):format(preFocus))
+	if self.config.autoassist or self.config.mouseover then
+		local help, harm = "", ""
+		if self.config.mouseover then
+			help = "[target=mouseover,help,nodead]mouseover;"
+			harm = "[target=mouseover,harm,nodead]mouseover;"
+		end
+		if self.config.autoassist then
+			help = help.."[help]nil;[target=targettarget,help]targettarget;"
+			harm = harm.."[harm]nil;[target=targettarget,harm]targettarget;"
+		end
+		RegisterStateDriver(self, "assist-help", preSelf..preFocus..help.."nil")
+		RegisterStateDriver(self, "assist-harm", preFocus..harm.."nil")
 	end
 
 	self:ForAll("UpdateStates")
@@ -236,6 +284,15 @@ end
 
 function StateBar:SetDefaultState(_, value)
 	self.config.states.default = value
+	self:UpdateStates()
+end
+
+function StateBar:GetMouseover()
+	return self.config.mouseover
+end
+
+function StateBar:SetMouseover(_, value)
+	self.config.mouseover = value
 	self:UpdateStates()
 end
 

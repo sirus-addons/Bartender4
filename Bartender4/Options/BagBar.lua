@@ -38,6 +38,7 @@ function BagBarMod:SetupOptions()
 			type = "toggle",
 			order = 80,
 			name = L["Keyring"],
+			hidden = not KeyRingButton,
 			desc = L["Show the keyring button."],
 			get = function() return self.db.profile.keyring end,
 			set = function(info, state) self.db.profile.keyring = state; self.bar:FeedButtons(); self.bar:UpdateButtonLayout() end,

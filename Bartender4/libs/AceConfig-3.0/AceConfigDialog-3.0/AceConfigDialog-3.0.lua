@@ -7,7 +7,7 @@ local LibStub = LibStub
 local gui = LibStub("AceGUI-3.0")
 local reg = LibStub("AceConfigRegistry-3.0")
 
-local MAJOR, MINOR = "AceConfigDialog-3.0", 79
+local MAJOR, MINOR = "AceConfigDialog-3.0", 1080
 local AceConfigDialog, oldminor = LibStub:NewLibrary(MAJOR, MINOR)
 
 if not AceConfigDialog then return end
@@ -18,7 +18,7 @@ AceConfigDialog.frame = AceConfigDialog.frame or CreateFrame("Frame")
 
 AceConfigDialog.frame.apps = AceConfigDialog.frame.apps or {}
 AceConfigDialog.frame.closing = AceConfigDialog.frame.closing or {}
-AceConfigDialog.frame.closeAllOverride = AceConfigDialog.frame.closeAllOverride or {}
+AceConfigDialog.frame.panels = AceConfigDialog.frame.panels or {}
 
 -- Lua APIs
 local tconcat, tinsert, tsort, tremove, wipe = table.concat, table.insert, table.sort, table.remove, table.wipe
@@ -32,7 +32,7 @@ local math_min, math_max, math_floor = math.min, math.max, math.floor
 -- List them here for Mikk's FindGlobals script
 -- GLOBALS: NORMAL_FONT_COLOR, GameTooltip, StaticPopupDialogs, ACCEPT, CANCEL, StaticPopup_Show
 -- GLOBALS: PlaySound, GameFontHighlight, GameFontHighlightSmall, GameFontHighlightLarge
--- GLOBALS: CloseSpecialWindows, InterfaceOptions_AddCategory, geterrorhandler
+-- GLOBALS: UISpecialFrames, InterfaceOptions_AddCategory, geterrorhandler
 
 local emptyTbl = {}
 
@@ -897,10 +897,31 @@ local function MultiControlOnClosed(widget, event, ...)
 	end
 end
 
+local escapeFrame = AceConfigDialog.escapeFrame
+if not escapeFrame then
+	escapeFrame = CreateFrame("Frame", "AceConfigDialog30Escape", UIParent)
+	escapeFrame:Hide()
+	AceConfigDialog.escapeFrame = escapeFrame
+	tinsert(UISpecialFrames, escapeFrame:GetName())
+end
+escapeFrame:SetScript("OnHide", function(frame)
+	if not frame:IsShown() and next(AceConfigDialog.OpenFrames) then
+		AceConfigDialog:CloseAll()
+	end
+end)
+if next(AceConfigDialog.OpenFrames) then escapeFrame:Show() end
+
 local function FrameOnClose(widget, event)
 	local appName = widget:GetUserData("appName")
 	AceConfigDialog.OpenFrames[appName] = nil
+	if not next(AceConfigDialog.OpenFrames) then escapeFrame:Hide() end
 	gui:Release(widget)
+end
+
+for appName, widget in pairs(AceConfigDialog.OpenFrames) do
+	if widget:GetUserData("appName") == appName then
+		widget:SetCallback("OnClose", FrameOnClose)
+	end
 end
 
 local function CheckOptionHidden(option, options, path, appName)
@@ -1724,36 +1745,25 @@ function AceConfigDialog:FeedGroup(appName,options,container,rootframe,path, isR
 	end
 end
 
-local old_CloseSpecialWindows
-
-
 local function RefreshOnUpdate(this)
-	for appName in pairs(this.closing) do
-		if AceConfigDialog.OpenFrames[appName] then
-			AceConfigDialog.OpenFrames[appName]:Hide()
+	this:SetScript("OnUpdate", nil)
+	local closing, panels, apps = copy(this.closing), copy(this.panels), copy(this.apps)
+	for appName in pairs(closing) do
+		if this.closing[appName] then
+			this.closing[appName] = nil
+			local window = AceConfigDialog.OpenFrames[appName]
+			if window then window:Hide() end
 		end
-		if AceConfigDialog.BlizOptions and AceConfigDialog.BlizOptions[appName] then
-			for key, widget in pairs(AceConfigDialog.BlizOptions[appName]) do
-				if not widget:IsVisible() then
-					widget:ReleaseChildren()
-				end
-			end
-		end
-		this.closing[appName] = nil
 	end
 
-	if this.closeAll then
-		for k, v in pairs(AceConfigDialog.OpenFrames) do
-			if not this.closeAllOverride[k] then
-				v:Hide()
-			end
-		end
-		this.closeAll = nil
-		wipe(this.closeAllOverride)
+	for widget in pairs(panels) do
+		this.panels[widget] = nil
+		if not widget:IsVisible() then widget:ReleaseChildren() end
 	end
 
-	for appName in pairs(this.apps) do
-		if AceConfigDialog.OpenFrames[appName] then
+	for appName in pairs(apps) do
+		this.apps[appName] = nil
+		if AceConfigDialog.OpenFrames[appName] and not this.closing[appName] then
 			local user = AceConfigDialog.OpenFrames[appName]:GetUserDataTable()
 			AceConfigDialog:Open(appName, unpack(user.basepath or emptyTbl))
 		end
@@ -1765,21 +1775,34 @@ local function RefreshOnUpdate(this)
 				end
 			end
 		end
-		this.apps[appName] = nil
 	end
-	this:SetScript("OnUpdate", nil)
+	del(closing)
+	del(panels)
+	del(apps)
 end
 
 -- Upgrade the OnUpdate script as well, if needed.
-if AceConfigDialog.frame:GetScript("OnUpdate") then
-	AceConfigDialog.frame:SetScript("OnUpdate", RefreshOnUpdate)
+do
+	local frame = AceConfigDialog.frame
+	if frame.closeAll then
+		for appName in pairs(AceConfigDialog.OpenFrames) do
+			if not (frame.closeAllOverride and frame.closeAllOverride[appName]) then
+				frame.closing[appName] = true
+			end
+		end
+		frame.closeAll = nil
+	end
+	local handler = frame.GetScript
+	if handler(frame, "OnUpdate") then frame:SetScript("OnUpdate", RefreshOnUpdate) end
 end
 
 --- Close all open options windows
 function AceConfigDialog:CloseAll()
-	AceConfigDialog.frame.closeAll = true
-	AceConfigDialog.frame:SetScript("OnUpdate", RefreshOnUpdate)
 	if next(self.OpenFrames) then
+		for appName in pairs(self.OpenFrames) do
+			self.frame.closing[appName] = true
+		end
+		self.frame:SetScript("OnUpdate", RefreshOnUpdate)
 		return true
 	end
 end
@@ -1822,13 +1845,6 @@ end
 -- @param container An optional container frame to feed the options into
 -- @param ... The path to open after creating the options window (see `:SelectGroup` for details)
 function AceConfigDialog:Open(appName, container, ...)
-	if not old_CloseSpecialWindows then
-		old_CloseSpecialWindows = CloseSpecialWindows
-		CloseSpecialWindows = function()
-			local found = old_CloseSpecialWindows()
-			return self:CloseAll() or found
-		end
-	end
 	local app = reg:GetOptionsTable(appName)
 	if not app then
 		error(("%s isn't registed with AceConfigRegistry, unable to open config"):format(appName), 2)
@@ -1853,7 +1869,7 @@ function AceConfigDialog:Open(appName, container, ...)
 	local option = options
 	if type(container) == "table" and container.type == "BlizOptionsGroup" and #path > 0 then
 		for i = 1, #path do
-			option = options.args[path[i]]
+			option = GetSubOption(option, path[i])
 		end
 		name = format("%s - %s", name, GetOptionsMemberValue("name", option, options, path, appName))
 	end
@@ -1864,9 +1880,7 @@ function AceConfigDialog:Open(appName, container, ...)
 		f:ReleaseChildren()
 		f:SetUserData("appName", appName)
 		f:SetUserData("iscustom", true)
-		if #path > 0 then
-			f:SetUserData("basepath", copy(path))
-		end
+		f:SetUserData("basepath", #path > 0 and copy(path) or nil)
 		local status = AceConfigDialog:GetStatusTable(appName)
 		if not status.width then
 			status.width =  700
@@ -1881,6 +1895,7 @@ function AceConfigDialog:Open(appName, container, ...)
 			f:SetTitle(name or "")
 		end
 	else
+		self.frame.closing[appName] = nil
 		if not self.OpenFrames[appName] then
 			f = gui:Create("Frame")
 			self.OpenFrames[appName] = f
@@ -1890,9 +1905,8 @@ function AceConfigDialog:Open(appName, container, ...)
 		f:ReleaseChildren()
 		f:SetCallback("OnClose", FrameOnClose)
 		f:SetUserData("appName", appName)
-		if #path > 0 then
-			f:SetUserData("basepath", copy(path))
-		end
+		escapeFrame:Show()
+		f:SetUserData("basepath", #path > 0 and copy(path) or nil)
 		f:SetTitle(name or "")
 		local status = AceConfigDialog:GetStatusTable(appName)
 		f:SetStatusTable(status)
@@ -1903,11 +1917,6 @@ function AceConfigDialog:Open(appName, container, ...)
 		f:Show()
 	end
 	del(path)
-
-	if AceConfigDialog.frame.closeAll then
-		-- close all is set, but thats not good, since we're just opening here, so force it
-		AceConfigDialog.frame.closeAllOverride[appName] = true
-	end
 end
 
 -- convert pre-39 BlizOptions structure to the new format
@@ -1930,9 +1939,20 @@ local function FeedToBlizPanel(widget, event)
 end
 
 local function ClearBlizPanel(widget, event)
-	local appName = widget:GetUserData("appName")
-	AceConfigDialog.frame.closing[appName] = true
+	AceConfigDialog.frame.panels[widget] = true
 	AceConfigDialog.frame:SetScript("OnUpdate", RefreshOnUpdate)
+end
+
+for appName, panels in pairs(AceConfigDialog.BlizOptions) do
+	for _, widget in pairs(panels) do
+		if widget:GetUserData("appName") == appName then
+			widget:SetCallback("OnShow", FeedToBlizPanel)
+			widget:SetCallback("OnHide", ClearBlizPanel)
+			if widget.children and next(widget.children) and not widget:IsVisible() then
+				ClearBlizPanel(widget)
+			end
+		end
+	end
 end
 
 --- Add an option table into the Blizzard Interface Options panel.

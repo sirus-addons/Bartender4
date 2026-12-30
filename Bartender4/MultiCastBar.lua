@@ -28,18 +28,16 @@ function MultiCastMod:OnEnable()
 	if not self.bar then
 		self.bar = setmetatable(Bartender4.Bar:Create("MultiCast", self.db.profile, L["Totem Bar"]), {__index = MultiCastBar})
 		self.bar.content = MultiCastActionBarFrame
-		self.bar.content:SetScript("OnShow", nil)
-		self.bar.content:SetScript("OnHide", nil)
-		self.bar.content:SetScript("OnUpdate", nil)
 		self.bar.content.ignoreFramePositionManager = true
 
 		self.bar.content:SetParent(self.bar)
-		self.bar.content:Show()
+		self.bar.content:SetShown(ShouldShowMultiCastActionBar())
 		self.bar.content:SetFrameLevel(self.bar:GetFrameLevel() + 1)
 
 		if Bartender4.IsDF then
 			hooksecurefunc("UIParent_ManageFramePositions", function()
-				if self:IsEnabled() and not InCombatLockdown() then
+				if self:IsEnabled() then
+					if InCombatLockdown() then self.pendingLayout = true; return end
 					self.bar:PerformLayout()
 				end
 			end)

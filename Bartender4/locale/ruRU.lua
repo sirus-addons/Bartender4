@@ -5,6 +5,9 @@
 local L = LibStub("AceLocale-3.0"):NewLocale("Bartender4", "ruRU")
 if not L then return end
 
+L["Flyout direction"] = "Направление раскрытия меню"
+L["Mouseover casting"] = "Применять заклинания при наведении курсора"
+L["Extra Action Bar"] = "Панель дополнительных действий"
 L["ActionBar Paging"] = "Листание панелей"
 L["Alpha"] = "Прозрачность"
 L["ALT"] = "Alt"

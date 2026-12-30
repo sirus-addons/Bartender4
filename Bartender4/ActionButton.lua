@@ -2,33 +2,13 @@
 	Copyright (c) 2009, Hendrik "Nevcairiel" Leppkes < h.leppkes at gmail dot com >
 	All rights reserved.
 ]]
---[[
-	Action Button Template
 
-	Note:
-	Some IDs produce a special behaviour!
-		- Button ID 132 (Last Button in Possess Bar) Creates a Leave Vehicle Button
-]]
-
-local specialButtons = {
-	[132] = { icon = "Interface\\Icons\\Spell_Shadow_SacrificialShield", tooltip = LEAVE_VEHICLE}, -- Vehicle Leave Button
-}
-
-local function GetPossessProxy(action)
-	if not action or type(IsPossessBarVisible) ~= "function" or not IsPossessBarVisible() then
-		return
-	end
-	if GetActionTexture(action) then
-		return
-	end
-	local slots = NUM_POSSESS_SLOTS or 2
-	if action < 121 or action > 120 + slots then
-		return
-	end
-	local texture, name, enabled = GetPossessInfo(action - 120)
-	if enabled and texture then
-		return action - 120, texture, name
-	end
+local function GetPossessProxy(button)
+	local action = button.action
+	if not action or action < 121 or action > 122 or not button:GetAttribute("isSpecial") or not IsPossessBarVisible() then return end
+	local slot = action - 120
+	local texture, name, enabled = GetPossessInfo(slot)
+	if enabled and texture then return slot, texture, name end
 end
 
 local Button = CreateFrame("CheckButton")
@@ -52,7 +32,7 @@ Button.BT4init = true
 function Bartender4.Button:Create(id, parent)
 	local absid = (parent.id - 1) * 12 + id
 	local name =  ("BT4Button%d"):format(absid)
-	local button = setmetatable(CreateFrame("CheckButton", name, parent, "ActionBarButtonTemplate"), Button_MT)
+	local button = setmetatable(CreateFrame("CheckButton", name, parent, "BT4ActionButtonTemplate"), Button_MT)
 	-- work around for "blocked" message when using /click macros
 	GetClickFrame(name)
 
@@ -61,6 +41,14 @@ function Bartender4.Button:Create(id, parent)
 	button.Secure = button
 
 	button.rid = id
+	local prefix = Bartender4.bindingPrefixes[tonumber(parent.id)]
+	button.binding = prefix and prefix..id
+	button:SetAttribute("slot", id)
+	if id == 12 then
+		button:SetAttribute("clickbutton", PossessButton2)
+	elseif id <= 2 then
+		button:SetAttribute("clickbutton", _G["PossessButton"..id])
+	end
 	button.id = absid
 	button.parent = parent
 	button.stateactions = {}
@@ -78,6 +66,9 @@ function Bartender4.Button:Create(id, parent)
 
 	-- overwrite some scripts with out customized versions
 	button:SetScript("OnEnter", onEnter)
+	button:RegisterEvent("PET_BAR_UPDATE")
+	button:RegisterUnitEvent("UNIT_FLAGS", "pet")
+	button:RegisterUnitEvent("UNIT_AURA", "pet")
 	button:SetScript("OnUpdate", onUpdate)
 	button:SetScript("OnDragStart", nil) -- The secure OnDragStart wrap below inherits the taint of any handler we set here, and a tainted wrap cannot run its snippet; the snippet does the pickup, so leave it nothing to wrap.
 
@@ -91,6 +82,7 @@ function Bartender4.Button:Create(id, parent)
 	button.flash:Hide()
 
 	button:SetAttribute("type", "action")
+	button:SetAttribute("checkmouseovercast", nil)
 	button:SetAttribute("action", absid)
 	button:SetAttribute("useparent-unit", nil);
 	button:SetAttribute("useparent-actionpage", nil);
@@ -100,18 +92,18 @@ function Bartender4.Button:Create(id, parent)
 
 	parent:WrapScript(button, "OnDragStart", [[
 		local action = self:GetAttribute("action")
-		if action and (not self:GetAttribute("buttonlock") or IsModifiedClick("PICKUPACTION")) then
+		if action and self:GetAttribute("type") == "action" and (not self:GetAttribute("buttonlock") or IsModifiedClick("PICKUPACTION")) then
 			return "action", action
 		end
 	]])
 
 	if Bartender4.IsDF then
 		parent:WrapScript(button, "OnAttributeChanged", [[
-			if name ~= "showgrid" and name ~= "action" and name ~= "statehidden" then return end
+			if name ~= "showgrid" and name ~= "action" and name ~= "statehidden" and name ~= "isSpecial" then return end
 			local action = self:GetAttribute("action")
 			if self:GetAttribute("statehidden") then
 				self:Hide(true)
-			elseif self:GetAttribute("showgrid") > 0 or HasAction(action) or (action > 120 and action <= 122) then
+			elseif self:GetAttribute("showgrid") > 0 or HasAction(action) or self:GetAttribute("isSpecial") then
 				self:Show(true)
 			else
 				self:Hide(true)
@@ -124,12 +116,12 @@ function Bartender4.Button:Create(id, parent)
 		self:SetAttribute("unit", nil)
 		if self:GetAttribute("autoassist") then
 			local action = self:GetAttribute("action")
-			local type, id, subtype = GetActionInfo(action)
-			if type == "spell" and id > 0 then
-				if IsHelpfulSpell(id, subtype) then
+			local type, id = GetActionInfo(action)
+			if type == "spell" and id and id > 0 then
+				if IsHelpfulSpell(id) then
 					self:SetAttribute("assisttype", 1)
 					self:SetAttribute("unit", G_assist_help)
-				elseif IsHarmfulSpell(id, subtype) then
+				elseif IsHarmfulSpell(id) then
 					self:SetAttribute("assisttype", 2)
 					self:SetAttribute("unit", G_assist_harm)
 				end
@@ -145,29 +137,17 @@ function Bartender4.Button:Create(id, parent)
 		self:SetAttribute("state", message)
 		local action = self:GetAttribute("action-" .. message)
 		if not action then return end
-		if action == 132 then
-			self:SetAttribute("type", "click")
-			if not self:GetAttribute("isSpecial") then
-				self:SetAttribute("showgrid", self:GetAttribute("showgrid") + 8)
-				self:SetAttribute("isSpecial", true)
-			end
-		else
-			if action > 120 and action <= 126 then
-				self:SetAttribute("type", "click")
-			else
-				self:SetAttribute("type", "action")
-			end
-			if self:GetAttribute("isSpecial") then
-				self:SetAttribute("isSpecial", nil)
-				self:SetAttribute("showgrid", max(0, self:GetAttribute("showgrid") - 8))
-			end
-		end
+		local mode = self:GetParent():GetAttribute("mode")
+		local slot = self:GetAttribute("slot")
+		local proxy = not HasAction(action) and ((mode == "possess" and (slot <= 2 or slot == 12))
+			or (mode == "vehicle" and slot == 12 and CanExitVehicle()))
+		self:SetAttribute("isSpecial", proxy or nil)
+		self:SetAttribute("type", proxy and "click" or "action")
 		self:SetAttribute("action", action)
-
-		-- fix unit on state change
-		if action <= 120 and self:GetAttribute("autoassist") then
+		if self:GetAttribute("autoassist") and not proxy then
 			control:RunFor(self, self:GetAttribute("UpdateAutoAssist"))
 		else
+			self:SetAttribute("assisttype", nil)
 			self:SetAttribute("unit", nil)
 		end
 	]])
@@ -203,7 +183,7 @@ function Bartender4.Button:Create(id, parent)
 	button:UpdateGrid()
 	button:ToggleButtonElements()
 
-	for page = 0,11,1 do
+	for page = 0,18 do
 		local action = (page == 0) and button.id or (button.rid + (page - 1) * 12)
 		button:SetStateAction(page, action)
 	end
@@ -219,6 +199,14 @@ function onEnter(self)
 end
 
 function onUpdate(self, elapsed)
+	if self.stateDirty then
+		ActionButton_UpdateState(self)
+		self.stateDirty = nil
+	end
+	if self.flashDirty then
+		ActionButton_UpdateFlash(self)
+		self.flashDirty = nil
+	end
 	if self.flashing == 1 then
 		self.flashtime = self.flashtime - elapsed
 		if self.flashtime <= 0 then
@@ -241,7 +229,7 @@ function onUpdate(self, elapsed)
 		self.rangeTimer = self.rangeTimer - elapsed
 		if self.rangeTimer <= 0 then
 			local valid = IsActionInRange(self.action)
-			local outOfRange = (valid == 0)
+			local outOfRange = valid == 0 or valid == false
 			local changed = outOfRange ~= self.BT4OutOfRange
 			self.BT4OutOfRange = outOfRange
 
@@ -272,13 +260,13 @@ Bartender4.Button.onUpdate = onUpdate
 
 local function updateIcon(self)
 	if self.action then
-		local possessSlot, possessTexture = GetPossessProxy(self.action)
+		local possessSlot, possessTexture = GetPossessProxy(self)
 		self.possessSlot = possessSlot
-		if specialButtons[self.action] then
+		if self:GetAttribute("isSpecial") and self.rid == 12 then
 			if not LBF then
 				self.normalTexture:SetTexCoord(0, 0, 0, 0)
 			end
-			self.icon:SetTexture(specialButtons[self.action].icon)
+			self.icon:SetTexture("Interface\\Icons\\Spell_Shadow_SacrificialShield")
 			self.icon:Show()
 			self:UpdateUsable()
 		elseif possessSlot then
@@ -303,7 +291,7 @@ end
 local function updateShown(self)
 	if self:GetAttribute("statehidden") then
 		self:Hide()
-	elseif self:GetAttribute("showgrid") > 0 or HasAction(self.action) or self.possessSlot then
+	elseif self:GetAttribute("showgrid") > 0 or HasAction(self.action) or self:GetAttribute("isSpecial") then
 		self:Show()
 	else
 		self:Hide()
@@ -313,18 +301,35 @@ end
 local function updateFunc(self)
 	local parent = self:GetParent()
 	if not self.BT4init or not parent.BT4BarType then return end
+	if self.eventsRegistered then
+		self:RegisterEvent("ACTIONBAR_UPDATE_STATE")
+		self:RegisterEvent("ACTIONBAR_UPDATE_COOLDOWN")
+		self:RegisterEvent("LOSS_OF_CONTROL_UPDATE")
+	elseif self:IsEventRegistered("LOSS_OF_CONTROL_UPDATE") then
+		self:UnregisterEvent("LOSS_OF_CONTROL_UPDATE")
+	end
 	self:UpdateRange()
 	updateIcon(self)
 	self:SetNormalTexture(GetActionTexture(self.action) and "Interface\\Buttons\\UI-Quickslot2" or "Interface\\Buttons\\UI-Quickslot")
 
 	if not InCombatLockdown() then
 		updateShown(self)
-		if self.action > 120 then
-			self:RefreshStateAction()
+	end
+
+	if self.FlyoutArrow then
+		if GetActionInfo(self.action) == "flyout" then
+			local direction = self:GetAttribute("flyoutDirection") or "UP"
+			local point = direction == "UP" and "TOP" or direction == "DOWN" and "BOTTOM" or direction
+			self.FlyoutArrow:ClearAllPoints()
+			self.FlyoutArrow:SetPoint("CENTER", self, point)
+			SetClampedTextureRotation(self.FlyoutArrow, direction == "UP" and 0 or direction == "LEFT" and 270 or direction == "DOWN" and 180 or 90)
+			self.FlyoutArrow:Show()
+		else
+			self.FlyoutArrow:Hide()
 		end
 	end
 
-	if self.SecureInit and not InCombatLockdown() and self:GetAttribute("autoassist") then
+	if self.SecureInit and not InCombatLockdown() and self:GetAttribute("autoassist") and not self:GetAttribute("isSpecial") then
 		parent:SetFrameRef("upd", self)
 		parent:Execute([[
 			local frame = self:GetFrameRef("upd")
@@ -344,10 +349,10 @@ if ActionBarButtonUpdateFrame then
 
 	hooksecurefunc(ActionBarButtonEventsFrame, "ForEachFrame", function(_, func)
 		if func ~= ActionButton_UpdateOverlayGlow then return end
-		for i = 1, 120 do
-			local button = _G["BT4Button"..i]
-			if button and button.action then
-				func(button)
+		for _, page in ipairs(Bartender4.actionPages) do
+			for i = 1, 12 do
+				local button = _G["BT4Button"..((page - 1) * 12 + i)]
+				if button and button.action then func(button) end
 			end
 		end
 	end)
@@ -363,7 +368,7 @@ function Button:GetNormalTexture()
 end
 
 function Button:UpdateStates()
-	self:SetAttribute("autoassist", self.parent.config.autoassist)
+	self:SetAttribute("autoassist", self.parent.config.autoassist or self.parent.config.mouseover)
 end
 
 function Button:SetStateAction(state, action)
@@ -376,19 +381,6 @@ function Button:RefreshStateAction(state)
 	local action = self.stateactions[state]
 	if not action then return end
 	self:SetAttribute("action-"..state, action)
-
-	local clickbutton
-	local possessSlot = GetPossessProxy(action)
-	if possessSlot then
-		clickbutton = _G["PossessButton"..possessSlot]
-	elseif action > 120 and action <= 126 then
-		clickbutton = _G["VehicleMenuBarActionButton"..tostring(action-120)]
-	elseif action == 132 then
-		clickbutton = PossessButton2
-	end
-	if not InCombatLockdown() then
-		self:SetAttribute("clickbutton", clickbutton)
-	end
 end
 
 function Button:UpdateSelfCast()
@@ -447,15 +439,15 @@ function Button:UpdateHotkeys()
 end
 
 function Button:GetHotkey()
-	local key = ((self.id <= 12) and GetBindingKey(format("ACTIONBUTTON%d", self.id))) or GetBindingKey("CLICK "..self:GetName()..":LeftButton")
+	local key = (self.binding and GetBindingKey(self.binding)) or GetBindingKey("CLICK "..self:GetName()..":LeftButton")
 	return key and KeyBound:ToShortKey(key)
 end
 
 function Button:GetBindings()
 	local keys, binding = ""
 
-	if self.id <= 12 then
-		binding = format("ACTIONBUTTON%d", self.id)
+	if self.binding then
+		binding = self.binding
 		for i = 1, select('#', GetBindingKey(binding)) do
 			local hotKey = select(i, GetBindingKey(binding))
 			if keys ~= "" then
@@ -481,13 +473,13 @@ function Button:SetKey(key)
 	if self.id <= 12 then
 		SetBinding(key, format("ACTIONBUTTON%d", self.id))
 	else
-		SetBindingClick(key, self:GetName(), 'LeftButton')
+		SetBinding(key, "CLICK "..self:GetName()..":LeftButton")
 	end
 end
 
 function Button:ClearBindings()
-	if self.id <= 12 then
-		local binding = format("ACTIONBUTTON%d", self.id)
+	if self.binding then
+		local binding = self.binding
 		while GetBindingKey(binding) do
 			SetBinding(GetBindingKey(binding), nil)
 		end
@@ -517,7 +509,7 @@ function Button:UpdateUsable()
 		local oorc = Bartender4.db.profile.colors.range
 		icon:SetVertexColor(oorc.r, oorc.g, oorc.b)
 	else
-		if isUsable or specialButtons[self.action] or self.possessSlot then
+		if isUsable or self:GetAttribute("isSpecial") or self.possessSlot then
 			icon:SetVertexColor(1.0, 1.0, 1.0)
 		elseif notEnoughMana then
 			local oomc = Bartender4.db.profile.colors.mana
@@ -532,6 +524,8 @@ function Button:UpdateRange()
 	if Bartender4.db.profile.outofrange == "none" or not ActionHasRange(self.action) then
 		self.rangeTimer = nil
 		self.BT4OutOfRange = nil
+	else
+		self.rangeTimer = 0
 	end
 	self.hotkey:SetVertexColor(1.0, 1.0, 1.0)
 	self:UpdateUsable()
@@ -553,8 +547,8 @@ function Button:SetTooltip()
 			GameTooltip:SetText(name or "")
 		end
 		self.UpdateTooltip = self.SetTooltip
-	elseif specialButtons[self.action] then
-		GameTooltip:SetText(specialButtons[self.action].tooltip)
+	elseif self:GetAttribute("isSpecial") then
+		GameTooltip:SetText(LEAVE_VEHICLE)
 		self.UpdateTooltip = self.SetTooltip
 	else
 		if ( GameTooltip:SetAction(self.action) ) then
@@ -566,31 +560,20 @@ function Button:SetTooltip()
 end
 
 function Button:UpdateGrid()
-	if self:GetAttribute("showgrid") > 0 then
-		ActionButton_ShowGrid(self)
-	else
-		ActionButton_HideGrid(self)
-	end
+	if not InCombatLockdown() then updateShown(self) end
 end
 
 function Button:ShowGrid()
-	if not self.gridShown then
-		self.gridShown = true
-		self:SetAttribute("showgrid", self:GetAttribute("showgrid") + 1)
-		self:UpdateGrid()
-	end
+	self:SetAttribute("showgrid", bit.bor(self:GetAttribute("showgrid") or 0, 8))
 end
 
 function Button:HideGrid()
-	if self.gridShown then
-		self.gridShown = nil
-		self:SetAttribute("showgrid", max(0, self:GetAttribute("showgrid") - 1))
-		self:UpdateGrid()
-	end
+	self:SetAttribute("showgrid", bit.band(self:GetAttribute("showgrid") or 0, bit.bnot(8)))
 end
 
 function Button:UpdateOnClickDown()
-	self:RegisterForClicks(Bartender4.db.profile.onkeydown and "AnyDown" or "AnyUp")
+	self:SetAttribute("useOnKeyDown", not not Bartender4.db.profile.onkeydown)
+	self:RegisterForClicks("AnyDown", "AnyUp")
 end
 
 function Button:ClearSetPoint(...)
@@ -599,16 +582,45 @@ function Button:ClearSetPoint(...)
 end
 
 local possessWatcher = CreateFrame("Frame")
+local specialSlots = { 1, 2, 12 }
+local function RefreshSpecialButtons(bar, mode, changed)
+	local refresh
+	for _, slot in ipairs(specialSlots) do
+		local button = bar.buttons[slot]
+		if button and not button:GetAttribute("statehidden") and (mode == "possess" or slot == 12) then
+			local action = button:GetAttribute("action")
+			if action and (not changed or changed == 0 or changed == action) then
+				local proxy = not HasAction(action) and (mode == "possess" or CanExitVehicle())
+				if button:GetAttribute("type") ~= (proxy and "click" or "action") then refresh = true end
+				if button:GetAttribute("isSpecial") then updateIcon(button) end
+			end
+		end
+	end
+	if not refresh then return end
+	if InCombatLockdown() then
+		possessWatcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+		return
+	end
+	bar:Execute([[control:ChildUpdate("state", self:GetAttribute("state"))]])
+	for _, slot in ipairs(specialSlots) do
+		local button = bar.buttons[slot]
+		if button and not button:GetAttribute("statehidden") then button:UpdateAction(true) end
+	end
+end
+
 possessWatcher:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
 possessWatcher:RegisterEvent("UPDATE_POSSESS_BAR")
-possessWatcher:SetScript("OnEvent", function()
-	for i = 1, 120 do
-		local button = _G["BT4Button"..i]
-		if button and button.BT4init and button.action and button.action >= 121 then
-			updateIcon(button)
-			if not InCombatLockdown() then
-				button:RefreshStateAction()
-			end
+possessWatcher:RegisterEvent("UPDATE_VEHICLE_ACTIONBAR")
+possessWatcher:RegisterEvent("VEHICLE_UPDATE")
+possessWatcher:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
+possessWatcher:SetScript("OnEvent", function(self, event, slot)
+	if event == "PLAYER_REGEN_ENABLED" then self:UnregisterEvent(event) end
+	local changed = event == "ACTIONBAR_SLOT_CHANGED" and tonumber(slot)
+	for _, page in ipairs(Bartender4.actionPages) do
+		local bar = Bartender4.Bar.barregistry[tostring(page)]
+		local mode = bar and not bar.disabled and bar.buttons and bar:GetAttribute("mode")
+		if mode == "possess" or mode == "vehicle" then
+			RefreshSpecialButtons(bar, mode, changed)
 		end
 	end
 end)

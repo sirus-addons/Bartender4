@@ -36,40 +36,19 @@ function MicroMenuMod:OnEnable()
 		self.bar = setmetatable(Bartender4.ButtonBar:Create("MicroMenu", self.db.profile, L["Micro Menu"]), {__index = MicroMenuBar})
 		local buttons = {}
 
-		if SHARED_BARTENDER4_MICROMENU_BUTTONS then
-			for _, button in pairs(SHARED_BARTENDER4_MICROMENU_BUTTONS) do
-				button = _G[button]
-
-				if button then
-					table_insert(buttons, button)
-				end
+		for _, name in ipairs(SHARED_BARTENDER4_MICROMENU_BUTTONS or MICRO_BUTTONS) do
+			local button = _G[name]
+			if button then
+				button.ClearSetPoint = self.bar.ClearSetPoint
+				table_insert(buttons, button)
 			end
-		else
-			table_insert(buttons, CharacterMicroButton)
-			table_insert(buttons, SpellbookMicroButton)
-			table_insert(buttons, TalentMicroButton)
-			table_insert(buttons, AchievementMicroButton)
-			table_insert(buttons, QuestLogMicroButton)
-			table_insert(buttons, SocialsMicroButton)
-			table_insert(buttons, PVPMicroButton)
-			table_insert(buttons, LFDMicroButton)
-			table_insert(buttons, MainMenuMicroButton)
-			table_insert(buttons, HelpMicroButton)
 		end
-		
 		self.bar.buttons = buttons
-
-		MicroMenuMod.button_count = #buttons
-
-		for i,v in pairs(buttons) do
-			v:SetParent(self.bar)
-			v:Show()
-			v:SetFrameLevel(self.bar:GetFrameLevel() + 1)
-			v.ClearSetPoint = self.bar.ClearSetPoint
-		end
-
-		self:SecureHook("UpdateMicroButtons")
+		self.button_count = #buttons
+		if self.optionobject then self.optionobject.table.general.args.rows.max = self.button_count end
 	end
+	self:SecureHook("UpdateMicroButtons", "RestoreButtons")
+	self:SecureHook(MicroMenu, "Layout", "RestoreButtons")
 	self.bar:Enable()
 	self:ToggleOptions()
 	self:ApplyConfig()
@@ -80,34 +59,28 @@ function MicroMenuMod:ApplyConfig()
 end
 
 function MicroMenuMod:RestoreButtons()
-	if not self:IsEnabled() then return end
-	local moved
-	for k,v in pairs(self.bar.buttons) do
-		if v:GetParent() ~= self.bar then
-			v:SetParent(self.bar)
-			v:Show()
-			moved = true
-		end
+	if not self:IsEnabled() or self.restoring then return end
+	local parent = MicroMenu:GetParent()
+	if parent ~= self.bar and parent ~= MicroMenuContainer and (parent ~= OverrideActionBar or Bartender4.db.profile.blizzardVehicle) then return end
+	if InCombatLockdown() then
+		self.pendingLayout = true
+		return
 	end
-	if moved then
-		self.bar:UpdateButtonLayout()
+	self.restoring = true
+	if parent ~= self.bar then
+		MicroMenu:SetParent(self.bar)
+		MicroMenu:ClearAllPoints()
+		MicroMenu:SetPoint("TOPLEFT", self.bar, "TOPLEFT")
 	end
+	MicroMenu:SetScale(1)
+	self.bar:UpdateButtonLayout()
+	self.restoring = nil
 end
 
-function MicroMenuMod:UpdateMicroButtons()
-	if MainMenuBar.state == "player" then
-		self:RestoreButtons()
-	end
-end
+MicroMenuBar.button_width = 32
+MicroMenuBar.button_height = 40
+MicroMenuMod.button_count = #MICRO_BUTTONS
 
-if Bartender4.IsDF then
-	MicroMenuBar.button_width = 32
-	MicroMenuBar.button_height = 40
-else
-	MicroMenuBar.button_width = 28
-	MicroMenuBar.button_height = 58
-	MicroMenuBar.vpad_offset = -21
-end
 function MicroMenuBar:ApplyConfig(config)
 	ButtonBar.ApplyConfig(self, config)
 
@@ -116,5 +89,5 @@ function MicroMenuBar:ApplyConfig(config)
 		self:SavePosition()
 	end
 
-	self:UpdateButtonLayout()
+	MicroMenuMod:RestoreButtons()
 end

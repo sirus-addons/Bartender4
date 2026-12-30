@@ -4,6 +4,9 @@
 
 local L = LibStub("AceLocale-3.0"):NewLocale("Bartender4", "enUS", true)
 
+L["Flyout direction"] = true
+L["Mouseover casting"] = true
+L["Extra Action Bar"] = true
 L["ActionBar Paging"] = true
 L["Alpha"] = true
 L["ALT"] = true

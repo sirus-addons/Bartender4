@@ -10,7 +10,7 @@
 -- @class file
 -- @name AceHook-3.0
 -- @release $Id$
-local ACEHOOK_MAJOR, ACEHOOK_MINOR = "AceHook-3.0", 9
+local ACEHOOK_MAJOR, ACEHOOK_MINOR = "AceHook-3.0", 1009
 local AceHook, oldminor = LibStub:NewLibrary(ACEHOOK_MAJOR, ACEHOOK_MINOR)
 
 if not AceHook then return end -- No upgrade needed
@@ -28,6 +28,11 @@ local registry = AceHook.registry
 local handlers = AceHook.handlers
 local actives = AceHook.actives
 local scripts = AceHook.scripts
+
+local function scriptHandler(frame, method)
+	local read = frame.GetScript
+	return read(frame, method)
+end
 local onceSecure = AceHook.onceSecure
 
 -- Lua APIs
@@ -200,7 +205,7 @@ function hook(self, obj, method, handler, script, secure, raw, forceSecure, usag
 
 	local orig
 	if script then
-		orig = obj:GetScript(method) or donothing
+		orig = scriptHandler(obj, method) or donothing
 	elseif obj then
 		orig = obj[method]
 	else
@@ -449,7 +454,7 @@ function AceHook:Unhook(obj, method)
 		-- if the hook reference doesnt exist, then its a secure hook, just bail out and dont do any unhooking
 		if not self.hooks[obj] or not self.hooks[obj][method] then return true end
 
-		if scripts[uid] and obj:GetScript(method) == uid then  -- unhooks scripts
+		if scripts[uid] and scriptHandler(obj, method) == uid then  -- unhooks scripts
 			obj:SetScript(method, self.hooks[obj][method] ~= donothing and self.hooks[obj][method] or nil)
 			scripts[uid] = nil
 		elseif obj and self.hooks[obj] and self.hooks[obj][method] and obj[method] == uid then -- unhooks methods

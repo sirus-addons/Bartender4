@@ -1,0 +1,4 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+	<CheckButton name="BT4ActionButtonTemplate" inherits="ActionBarButtonTemplate, SecureActionButtonTemplate" virtual="true"/>
+	<Script file="ActionButton.lua"/>
+</Ui>

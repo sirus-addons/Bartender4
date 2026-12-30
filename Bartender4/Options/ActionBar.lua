@@ -20,6 +20,7 @@ do
 		buttons = "Buttons",
 		enabled = "Enabled",
 		grid = "Grid",
+		flyoutDirection = "FlyoutDirection",
 	}
 
 	-- retrieves a valid bar object from the modules actionbars table
@@ -70,6 +71,14 @@ function module:GetOptionsObject()
 				type = "toggle",
 				set = optSetter,
 				get = optGetter,
+			},
+			flyoutDirection = {
+				order = 61,
+				type = "select",
+				name = L["Flyout direction"],
+				values = { UP = L["Up"], DOWN = L["Down"], LEFT = L["Left"], RIGHT = L["Right"] },
+				get = optGetter,
+				set = optSetter,
 			},
 			grid = {
 				order = 60,
